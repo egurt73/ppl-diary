@@ -127,6 +127,39 @@
     return { n: sets.length, tonnage: tonnage };
   }
 
+  // ---------- Подсказка «пора повысить вес» (двойная прогрессия, якорные) ----------
+  function parseRange(reps) {
+    var m = /^(\d+)\s*[–\-]\s*(\d+)/.exec(String(reps || ''));
+    return m ? { low: +m[1], high: +m[2] } : null;
+  }
+  function stepForEx(name) {
+    if (name.indexOf('Жим ногами') === 0) return 10;
+    if (name.indexOf('Разгибания ног') === 0) return 5;
+    if (name.indexOf('Тяга гантели') === 0) return 2;
+    return 2.5;
+  }
+  function weightHint(day, exIdx) {
+    var ex = (PROGRAM[day] || [])[exIdx];
+    if (!ex || !ex.anchor) return null;
+    var rng = parseRange(ex.reps);
+    if (!rng) return null;
+    var last = null;
+    for (var i = 0; i < state.sessions.length; i++) {
+      var s = state.sessions[i];
+      var sets = (s.sets || []).filter(function (x) { return x.name === ex.name; });
+      if (sets.length) { last = { date: s.date, sets: sets }; break; } // sessions отсортированы от новых к старым
+    }
+    if (!last || last.sets.length < ex.sets) return null;
+    for (var j = 0; j < last.sets.length; j++) {
+      if (last.sets[j].r < rng.high) return null; // не все подходы на верхней границе
+      if (last.sets[j].rir < 1) return null;      // был отказ (RIR 0)
+    }
+    var w = 0;
+    last.sets.forEach(function (x) { if (x.w > w) w = x.w; });
+    var step = stepForEx(ex.name);
+    return { weight: w, next: w + step, step: step, high: rng.high, sets: last.sets.length, date: last.date };
+  }
+
   // ------------------- Логика тренировки -------------------
   function exCount(active, exIdx) {
     return active.sets.filter(function (s) { return s.ex === exIdx; }).length;
@@ -378,6 +411,7 @@
     var prevW = editSet ? editSet.w : lastWeightFor(exIdx);
     var prevR = editSet ? editSet.r : '';
     rirSel = editSet ? editSet.rir : defaultRirFor(ex);
+    var hint = weightHint(a.day, exIdx);
 
     html += '<div class="card" id="ex-card">' +
       '<div class="ex-head"><span class="ex-name">' + esc(ex.name) + '</span>' +
@@ -402,6 +436,12 @@
 
     if (editSet) {
       html += '<div style="margin:6px 0;font-size:13px;color:var(--accent)">✎ Редактирование подхода — исправь значения и нажми «Сохранить»</div>';
+    }
+
+    if (hint) {
+      html += '<div class="hint">💡 <b>Пора повысить вес.</b> Прошлый раз (' + ddmm(hint.date) + '): ' + hint.sets + '×' + hint.high +
+        ' на RIR ≥1. Следующий шаг: <b>' + fmtNum(hint.weight) + ' → ' + fmtNum(hint.next) + ' кг</b> (+' + fmtNum(hint.step) +
+        '). После прибавки снова начни с нижней границы диапазона.</div>';
     }
 
     html += '<div class="row tight">' +
@@ -475,12 +515,14 @@
     }
     html += '<div class="section-title">Якорные упражнения (★) — лучший вес и прибавка</div><div class="card">';
     ['PUSH', 'PULL', 'LEGS'].forEach(function (day) {
-      PROGRAM[day].forEach(function (e) {
+      PROGRAM[day].forEach(function (e, idx) {
         if (!e.anchor) return;
         var s = stat[e.name];
         if (!s) return;
         var delta = s.best - s.first;
-        html += '<div class="stat-row"><span class="name"><span class="anchor-star">★</span>' + esc(e.name) + '</span>' +
+        var hint = weightHint(day, idx);
+        html += '<div class="stat-row"><span class="name"><span class="anchor-star">★</span>' + esc(e.name) +
+          (hint ? ' <span class="hint-badge">пора ↑ ' + fmtNum(hint.next) + ' кг</span>' : '') + '</span>' +
           '<span class="num">' + fmtNum(s.best) + ' кг</span>' +
           '<span class="delta' + (delta > 0 ? '' : ' none') + '">' + (delta > 0 ? '+' + fmtNum(delta) : (delta < 0 ? fmtNum(delta) : '—')) + '</span></div>';
       });
