@@ -476,9 +476,8 @@
     });
     updateBadge();
     var view = $('view');
-    if (state.tab === 'workout') view.innerHTML = renderWorkout();
-    else if (state.tab === 'history') view.innerHTML = renderHistory();
-    else view.innerHTML = renderStats();
+    if (state.tab === 'stats') view.innerHTML = renderStats();
+    else view.innerHTML = renderWorkout();
   }
 
   var CYCLE = ['PUSH', 'PULL', 'LEGS'];
@@ -506,14 +505,8 @@
           '<button class="btn" data-action="start" data-day="' + day + '">Начать</button>' +
           '</div>';
       });
-      if (state.sessions.length) {
-        var last = state.sessions[0];
-        var t = totals(last.sets || []);
-        html += '<div class="section-title">Последняя тренировка</div>' +
-          '<div class="card"><div class="ex-head"><span class="ex-name">' + last.day + '</span>' +
-          '<span class="ex-meta">' + dateTime(last.date) + '</span></div>' +
-          '<div class="muted">' + t.n + ' подходов · ' + Math.round(t.tonnage) + ' кг</div></div>';
-      }
+      // История тренировок — на первой вкладке, под списком дней
+      html += renderHistory();
       return html;
     }
 
@@ -980,14 +973,42 @@
     } catch (e) {}
   }
 
+  // Отступ под плавающие кнопки Telegram в полноэкранном режиме («✕ Закрыть», меню)
+  function applySafeInsets() {
+    var root = document.documentElement;
+    var top = 0;
+    try {
+      if (tg) {
+        var hasNums = (typeof tg.safeAreaInsetTop === 'number' || typeof tg.contentSafeAreaInsetTop === 'number');
+        if (hasNums) {
+          top = (Number(tg.safeAreaInsetTop) || 0) + (Number(tg.contentSafeAreaInsetTop) || 0);
+        } else if (parseFloat(tg.version) >= 8.0) {
+          // старый скрипт не знает полей безопасной зоны, но клиент 8.0+ в fullscreen рисует кнопки поверх (~56 px)
+          top = 56;
+        }
+      }
+    } catch (e) {}
+    if (top > 0) root.style.setProperty('--ui-top', top + 'px');
+    else root.style.removeProperty('--ui-top');
+  }
+
   async function boot() {
     try {
-      if (tg) { tg.ready(); tg.expand(); requestFullscreenSafe(); }
+      if (tg) { tg.ready(); tg.expand(); requestFullscreenSafe(); applySafeInsets(); }
+    } catch (e) {}
+    try {
+      if (tg && typeof tg.onEvent === 'function') {
+        ['safeAreaChanged', 'contentSafeAreaChanged', 'fullscreenChanged', 'viewportChanged'].forEach(function (ev) {
+          tg.onEvent(ev, applySafeInsets);
+        });
+      }
     } catch (e) {}
     // если полноэкранный режим не включился сразу — пробуем ещё раз при первом касании
     try {
-      document.addEventListener('click', function () { requestFullscreenSafe(); }, { once: true });
-      document.addEventListener('touchend', function () { requestFullscreenSafe(); }, { once: true });
+      document.addEventListener('click', function () { requestFullscreenSafe(); applySafeInsets(); }, { once: true });
+      document.addEventListener('touchend', function () { requestFullscreenSafe(); applySafeInsets(); }, { once: true });
+      setTimeout(applySafeInsets, 400);
+      setTimeout(applySafeInsets, 1200);
     } catch (e) {}
     bindEvents();
     try { await loadAll(); } catch (e) {}
