@@ -2,36 +2,37 @@
 (function () {
   'use strict';
 
+  // warmup: число подводящих подходов (2 — тяжёлые/базовые, 1 — лёгкие/изоляция, 0 — не нужны)
   var PROGRAM = {
     PUSH: [
-      { name: 'Жим в тренажёре', sets: 4, reps: '6–10', anchor: true },
-      { name: 'Жим гантелей наклонная 30°', sets: 3, reps: '8–10', anchor: true },
-      { name: 'Pec-Deck / кроссовер', sets: 3, reps: '12–15' },
-      { name: 'Жим гантелей сидя с упором спины (80–85°)', sets: 3, reps: '8–10', anchor: true },
-      { name: 'Махи гантелями в стороны', sets: 3, reps: '12–15' },
-      { name: 'Разгибания на трицепс канатом', sets: 3, reps: '10–12' },
-      { name: 'Французский жим лёжа (EZ/гантели)', sets: 3, reps: '8–10' },
-      { name: 'Скручивания на пресс', sets: 3, reps: '15–20', noWeight: true }
+      { name: 'Жим в тренажёре', sets: 4, reps: '6–10', anchor: true, warmup: 2 },
+      { name: 'Жим гантелей наклонная 30°', sets: 3, reps: '8–10', anchor: true, warmup: 2 },
+      { name: 'Pec-Deck / кроссовер', sets: 3, reps: '12–15', warmup: 1 },
+      { name: 'Жим гантелей сидя с упором спины (80–85°)', sets: 3, reps: '8–10', anchor: true, warmup: 2 },
+      { name: 'Махи гантелями в стороны', sets: 3, reps: '12–15', warmup: 1 },
+      { name: 'Разгибания на трицепс канатом', sets: 3, reps: '10–12', warmup: 1 },
+      { name: 'Французский жим лёжа (EZ/гантели)', sets: 3, reps: '8–10', warmup: 1 },
+      { name: 'Скручивания на пресс', sets: 3, reps: '15–20', noWeight: true, warmup: 0 }
     ],
     PULL: [
-      { name: 'Тяга верхнего блока прямыми руками — АКТИВАЦИЯ', sets: 2, reps: '12–15 (RIR 4)', defaultRir: 4 },
-      { name: 'Тяга верхнего блока нейтральным хватом', sets: 4, reps: '8–10', anchor: true },
-      { name: 'Тяга в тренажёре с упором грудью', sets: 4, reps: '8–10', anchor: true },
-      { name: 'Тяга гантели одной рукой с упором о скамью', sets: 3, reps: '10–12', anchor: true },
-      { name: 'Тяга верхнего блока прямыми руками — ДОБИВКА', sets: 2, reps: '12–15' },
-      { name: 'Обратные разведения в Pec-Deck (задняя дельта)', sets: 3, reps: '12–15 (с фев: 4)' },
-      { name: 'Подъём штанги на бицепс', sets: 3, reps: '8–10', anchor: true },
-      { name: 'Молотки', sets: 3, reps: '10–12' },
-      { name: 'Скручивания на пресс', sets: 2, reps: '15–20', noWeight: true }
+      { name: 'Тяга верхнего блока прямыми руками — АКТИВАЦИЯ', sets: 2, reps: '12–15 (RIR 4)', defaultRir: 4, warmup: 0 },
+      { name: 'Тяга верхнего блока нейтральным хватом', sets: 4, reps: '8–10', anchor: true, warmup: 2 },
+      { name: 'Тяга в тренажёре с упором грудью', sets: 4, reps: '8–10', anchor: true, warmup: 2 },
+      { name: 'Тяга гантели одной рукой с упором о скамью', sets: 3, reps: '10–12', anchor: true, warmup: 2 },
+      { name: 'Тяга верхнего блока прямыми руками — ДОБИВКА', sets: 2, reps: '12–15', warmup: 1 },
+      { name: 'Обратные разведения в Pec-Deck (задняя дельта)', sets: 3, reps: '12–15 (с фев: 4)', warmup: 1 },
+      { name: 'Подъём штанги на бицепс', sets: 3, reps: '8–10', anchor: true, warmup: 1 },
+      { name: 'Молотки', sets: 3, reps: '10–12', warmup: 1 },
+      { name: 'Скручивания на пресс', sets: 2, reps: '15–20', noWeight: true, warmup: 0 }
     ],
     LEGS: [
-      { name: 'Жим ногами', sets: 4, reps: '8–10', anchor: true },
-      { name: 'Приседания в «Колодце» (приседания с поясом)', sets: 3, reps: '8–12' },
-      { name: 'Разгибания ног сидя', sets: 3, reps: '12–15', anchor: true },
-      { name: 'Сгибания ног лёжа/сидя', sets: 4, reps: '10–12', anchor: true },
-      { name: 'Румынская тяга с гантелями', sets: 3, reps: '10–12', anchor: true },
-      { name: 'Разведение + сведение ног (суперсет)', sets: 3, reps: '15+15' },
-      { name: 'Подъёмы на носки стоя/сидя', sets: 4, reps: '15–20' }
+      { name: 'Жим ногами', sets: 4, reps: '8–10', anchor: true, warmup: 2 },
+      { name: 'Приседания в «Колодце» (приседания с поясом)', sets: 3, reps: '8–12', warmup: 2 },
+      { name: 'Разгибания ног сидя', sets: 3, reps: '12–15', anchor: true, warmup: 1 },
+      { name: 'Сгибания ног лёжа/сидя', sets: 4, reps: '10–12', anchor: true, warmup: 1 },
+      { name: 'Румынская тяга с гантелями', sets: 3, reps: '10–12', anchor: true, warmup: 2 },
+      { name: 'Разведение + сведение ног (суперсет)', sets: 3, reps: '15+15', warmup: 1 },
+      { name: 'Подъёмы на носки стоя/сидя', sets: 4, reps: '15–20', warmup: 1 }
     ]
   };
 
@@ -231,6 +232,19 @@
     if (name.indexOf('Разгибания ног') === 0) return 5;
     if (name.indexOf('Тяга гантели') === 0) return 2;
     return 2.5;
+  }
+
+  // ---------- Разминочные (подводящие) подходы ----------
+  function roundToStep(x, step) { return Math.max(step, Math.round(x / step) * step); }
+  function warmupHints(ex, workW) {
+    if (!ex || !ex.warmup || !(workW > 0)) return [];
+    if (ex.warmup >= 2) {
+      return [
+        { w: roundToStep(workW * 0.5, 2.5), r: 10 },
+        { w: roundToStep(workW * 0.75, 2.5), r: 6 }
+      ];
+    }
+    return [{ w: roundToStep(workW * 0.6, 2.5), r: 10 }];
   }
   function weightHint(day, exIdx) {
     var ex = (PROGRAM[day] || [])[exIdx];
@@ -583,6 +597,15 @@
       html += '<div class="hint">💡 <b>Пора повысить вес.</b> Прошлый раз (' + ddmm(hint.date) + '): ' + hint.sets + '×' + hint.high +
         ' на RIR ≥1. Следующий шаг: <b>' + fmtNum(hint.weight) + ' → ' + fmtNum(hint.next) + ' кг</b> (+' + fmtNum(hint.step) +
         '). После прибавки снова начни с нижней границы диапазона.</div>';
+    }
+
+    if (!editSet && !viewingOther && prevW > 0 && ex.warmup) {
+      var wu = warmupHints(ex, prevW);
+      if (wu.length) {
+        var wuText = wu.map(function (x) { return '<b>' + fmtNum(x.w) + ' кг × ' + x.r + '</b>'; }).join(' → ');
+        html += '<div class="warmup">🔥 Разминка перед рабочим весом ' + fmtNum(prevW) + ' кг: ' + wuText +
+          ' — не в отказ, в дневник не записывается.</div>';
+      }
     }
 
     html += '<div class="row tight">' +
