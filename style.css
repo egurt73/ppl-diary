@@ -364,3 +364,20 @@ input:focus { border-color: var(--accent); }
   color: var(--text) !important;
   font-size: 14px !important;
 }
+
+/* Кнопка выхода из полноэкранного режима (только десктоп) */
+#topbar { gap: 8px; }
+.fs-exit {
+  margin-left: auto;
+  background: var(--card2);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  font-family: inherit;
+}
+.fs-exit:active { filter: brightness(0.9); }
