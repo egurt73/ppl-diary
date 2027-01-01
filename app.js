@@ -14,7 +14,7 @@
       { name: 'Скручивания на пресс', sets: 3, reps: '15–20', noWeight: true }
     ],
     PULL: [
-      { name: 'Тяга верхнего блока прямыми руками — АКТИВАЦИЯ', sets: 2, reps: '12–15 (RIR 4)' },
+      { name: 'Тяга верхнего блока прямыми руками — АКТИВАЦИЯ', sets: 2, reps: '12–15 (RIR 4)', defaultRir: 4 },
       { name: 'Тяга верхнего блока нейтральным хватом', sets: 4, reps: '8–10', anchor: true },
       { name: 'Тяга в тренажёре с упором грудью', sets: 4, reps: '8–10', anchor: true },
       { name: 'Тяга гантели одной рукой с упором о скамью', sets: 3, reps: '10–12', anchor: true },
@@ -164,9 +164,9 @@
     }
     return null;
   }
-  function lastRirFor(exIdx) {
-    // По умолчанию для каждого подхода выбран RIR 1 (меняется тапом по чипу)
-    return DEFAULT_RIR;
+  function defaultRirFor(ex) {
+    // По умолчанию RIR 1; у отдельных упражнений может быть свой (например, активация — 4)
+    return (ex && typeof ex.defaultRir === 'number') ? ex.defaultRir : DEFAULT_RIR;
   }
 
   async function saveActive() {
@@ -377,7 +377,7 @@
 
     var prevW = editSet ? editSet.w : lastWeightFor(exIdx);
     var prevR = editSet ? editSet.r : '';
-    rirSel = editSet ? editSet.rir : lastRirFor(exIdx);
+    rirSel = editSet ? editSet.rir : defaultRirFor(ex);
 
     html += '<div class="card" id="ex-card">' +
       '<div class="ex-head"><span class="ex-name">' + esc(ex.name) + '</span>' +
