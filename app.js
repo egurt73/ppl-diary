@@ -187,7 +187,8 @@
     expanded: null,
     editing: null,
     confirmDelete: null,
-    exportOpen: false
+    exportOpen: false,
+    viewEx: null
   };
   var DEFAULT_RIR = 1;
   var rirSel = DEFAULT_RIR;
@@ -310,6 +311,7 @@
     if (!PROGRAM[day]) return;
     state.active = { day: day, startedAt: Date.now(), sets: [], skipped: [] };
     state.editing = null;
+    state.viewEx = null;
     lastExShown = null;
     rirSel = DEFAULT_RIR;
     await saveActive();
@@ -349,15 +351,11 @@
 
     a.sets.push({ ex: exIdx, w: w, r: r, rir: rir });
     var saved = await saveActive();
-
-    var finished = currentEx(a) === -1;
-    if (finished) {
-      render();
-      await finishActive(false);
-      state.tab = 'workout';
-      render();
+    state.viewEx = null;
+    render();
+    if (currentEx(a) === -1) {
+      toast('Все подходы записаны — проверь и нажми «Завершить тренировку»');
     } else {
-      render();
       toast((saved ? '✓ ' : '⚠️ Нет связи с облаком · ') + setLabel(ex, a.sets[a.sets.length - 1]));
     }
   }
@@ -367,8 +365,8 @@
     var exIdx = currentEx(state.active);
     if (exIdx < 0) return;
     if (state.active.skipped.indexOf(exIdx) < 0) state.active.skipped.push(exIdx);
+    state.viewEx = null;
     await saveActive();
-    if (currentEx(state.active) === -1) { await finishActive(false); }
     render();
   }
 
@@ -390,6 +388,7 @@
     state.sessions.unshift(rec);
     state.active = null;
     state.editing = null;
+    state.viewEx = null;
     lastExShown = null;
     await saveActive();
     if (!silent) {
@@ -494,15 +493,18 @@
     var total = totalSetsForActive(a);
     var done = a.sets.length;
     var exIdx = currentEx(a);
+    var viewIdx = (state.viewEx != null && state.viewEx >= 0 && state.viewEx < list.length) ? state.viewEx : exIdx;
+    var viewingOther = (viewIdx !== exIdx);
     var palette = ['#3b82f6', '#22c55e', '#f59e0b', '#a855f7', '#ec4899', '#14b8a6', '#f97316', '#84cc16'];
 
-    // Таймлайн: сегмент на упражнение (своя группа клеток-подходов, свой цвет, зазор между группами)
+    // Таймлайн: сегмент на упражнение; тап по сегменту — открыть упражнение для просмотра/правки
     var tl = '<div class="timeline">';
     list.forEach(function (e, i) {
       var cnt = exCount(a, i);
       var isSkipped = a.skipped.indexOf(i) >= 0;
       var col = palette[i % palette.length];
-      tl += '<div class="tl-seg' + (isSkipped ? ' skipped' : '') + '" style="--seg-color:' + col + '">';
+      var segCls = 'tl-seg' + (isSkipped ? ' skipped' : '') + (i === viewIdx ? ' viewed' : '');
+      tl += '<div class="' + segCls + '" style="--seg-color:' + col + ';flex-grow:' + e.sets + '" data-action="view-ex" data-ex="' + i + '">';
       for (var s = 0; s < e.sets; s++) {
         var cls = 'tl-cell';
         if (s < cnt) cls += ' done';
@@ -521,31 +523,33 @@
       ' · упражнение ' + (exIdx >= 0 ? (exIdx + 1) : list.length) + ' из ' + list.length + '</div>' +
       '</div>';
 
-    if (exIdx < 0) {
+    if (exIdx < 0 && !viewingOther) {
       html += '<div class="card"><h2>Все упражнения выполнены</h2>' +
+        '<div class="muted" style="margin-bottom:10px">Можно тапнуть по сегменту таймлайна и исправить подход.</div>' +
         '<button class="btn" data-action="finish">Завершить тренировку</button></div>';
       return html;
     }
 
-    var ex = list[exIdx];
+    var showIdx = viewingOther ? viewIdx : exIdx;
+    var ex = list[showIdx];
     var noW = !!ex.noWeight;
     var exSets = [];
-    a.sets.forEach(function (s, idx) { if (s.ex === exIdx) exSets.push({ s: s, idx: idx }); });
+    a.sets.forEach(function (s, idx) { if (s.ex === showIdx) exSets.push({ s: s, idx: idx }); });
 
-    var editingIdx = (state.editing != null && a.sets[state.editing] && a.sets[state.editing].ex === exIdx) ? state.editing : null;
+    var editingIdx = (state.editing != null && a.sets[state.editing] && a.sets[state.editing].ex === showIdx) ? state.editing : null;
     var editSet = editingIdx != null ? a.sets[editingIdx] : null;
 
-    var prevW = editSet ? editSet.w : lastWeightFor(exIdx);
+    var prevW = editSet ? editSet.w : lastWeightFor(showIdx);
     var prevR = editSet ? editSet.r : '';
     rirSel = editSet ? editSet.rir : defaultRirFor(ex);
-    var hint = weightHint(a.day, exIdx);
+    var hint = weightHint(a.day, showIdx);
 
-    var exColor = palette[exIdx % palette.length];
-    var exEnter = (lastExShown !== exIdx);
-    lastExShown = exIdx;
+    var exColor = palette[showIdx % palette.length];
+    var exEnter = (lastExShown !== showIdx);
+    lastExShown = showIdx;
     html += '<div class="card ex-card' + (exEnter ? ' ex-enter' : '') + '" id="ex-card" style="--ex-color:' + exColor + '">' +
       '<div class="ex-head"><span class="ex-name" style="color:' + exColor + '">' + esc(ex.name) + '</span>' +
-      '<span class="ex-col">' + (exIdx + 1) + '/' + list.length + '</span></div>' +
+      '<span class="ex-col">' + (showIdx + 1) + '/' + list.length + '</span></div>' +
       '<div class="muted">Цель: ' + ex.sets + '×' + esc(ex.reps) + (noW ? ' · без веса' : '') + '</div>' +
       '<div class="dots">';
     for (var i = 0; i < ex.sets; i++) {
@@ -562,6 +566,13 @@
       html += '</div>';
     } else {
       html += '<div class="muted" style="margin:8px 0">Подходов пока нет</div>';
+    }
+
+    if (viewingOther && !editSet) {
+      html += '<div class="muted" style="margin:6px 0">Просмотр другого упражнения. Тапни по чипу подхода, чтобы исправить или удалить его.</div>' +
+        '<div class="actions"><button class="btn secondary" data-action="view-current">' +
+        (exIdx >= 0 ? '← К текущему упражнению' : '← Назад') + '</button></div></div>';
+      return html;
     }
 
     if (editSet) {
@@ -832,6 +843,17 @@
       skipExercise();
     } else if (act === 'finish') {
       finishActive(false).then(render);
+    } else if (act === 'view-ex') {
+      var vi = parseInt(t.getAttribute('data-ex'), 10);
+      if (!isNaN(vi) && state.active) {
+        state.editing = null;
+        state.viewEx = (vi === currentEx(state.active)) ? null : vi;
+        render();
+      }
+    } else if (act === 'view-current') {
+      state.viewEx = null;
+      state.editing = null;
+      render();
     } else if (act === 'edit') {
       var idx = parseInt(t.getAttribute('data-idx'), 10);
       if (!isNaN(idx) && state.active && state.active.sets[idx]) {
