@@ -331,3 +331,14 @@ input:focus { border-color: var(--accent); }
 .tl-seg { flex: 1 1 0; min-width: 0; gap: 2px; padding: 3px 4px; cursor: pointer; }
 .tl-cell { flex: 1 1 0; width: auto; min-width: 2px; }
 .tl-seg.viewed { border-color: var(--seg-color, var(--accent)); box-shadow: 0 0 0 1px var(--seg-color, var(--accent)); }
+
+.warmup {
+  background: rgba(59, 130, 246, 0.10);
+  border: 1px dashed var(--accent);
+  border-radius: 10px;
+  padding: 8px 10px;
+  margin: 8px 0;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.warmup b { color: #93c5fd; }
