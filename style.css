@@ -347,3 +347,7 @@ input:focus { border-color: var(--accent); }
 #topbar { padding-top: calc(12px + env(safe-area-inset-top, 0px)); }
 #view { padding-top: calc(14px + env(safe-area-inset-top, 0px)); }
 #view { padding-top: 14px; }
+
+/* Отступ под верхние элементы Telegram в полноэкранном режиме (задаётся из JS; по умолчанию — вырез экрана) */
+:root { --ui-top: env(safe-area-inset-top, 0px); }
+#topbar { padding-top: calc(12px + var(--ui-top)); }
