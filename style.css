@@ -263,3 +263,14 @@ input:focus { border-color: var(--accent); }
   white-space: nowrap;
 }
 .del-btn.confirm { background: #b91c1c; border-color: #b91c1c; color: #fff; font-weight: 700; }
+
+.export-box textarea {
+  width: 100%;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.35;
+  text-align: left;
+  resize: vertical;
+  min-height: 96px;
+  word-break: break-all;
+}
