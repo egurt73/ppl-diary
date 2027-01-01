@@ -694,7 +694,8 @@
     var stat = computeStats();
     var html = '';
     if (!state.sessions.length) {
-      return '<div class="card"><h2>Сводка</h2><div class="muted">Пока нет записанных тренировок.</div></div>';
+      return '<div class="card"><h2>Сводка</h2><div class="muted">Пока нет записанных тренировок.</div>' +
+        '<div class="muted" style="margin-top:8px;font-size:11px">Версия ' + APP_VER + ' · ' + tgInfo() + '</div></div>';
     }
     html += '<div class="section-title">Якорные упражнения (★) — лучший вес и прибавка</div><div class="card">';
     ['PUSH', 'PULL', 'LEGS'].forEach(function (day) {
@@ -748,7 +749,8 @@
       ' · тренировок: ' + state.sessions.length + '</div>' +
       '<div class="muted" style="margin-top:4px">' + (HAS_SYNC
         ? 'Данные хранятся на сервере (Google Таблица) и одинаковы на всех устройствах, где приложение открыто под твоим Telegram-аккаунтом.'
-        : 'На хостинге данные не хранятся — только файлы приложения. Записи идут в облако Telegram, привязанное к твоему аккаунту.') + '</div></div>';
+        : 'На хостинге данные не хранятся — только файлы приложения. Записи идут в облако Telegram, привязанное к твоему аккаунту.') + '</div>' +
+      '<div class="muted" style="margin-top:4px;font-size:11px">Версия ' + APP_VER + ' · ' + tgInfo() + '</div></div>';
 
     return html;
   }
@@ -976,7 +978,8 @@
     } catch (e) {}
   }
 
-  // Выход из полноэкранного режима (десктоп: кнопка «⤡ Свернуть» и Esc; на телефоне — свайп/«Закрыть»)
+  // Выход из полноэкранного режима (десктоп): кнопка в шапке и Esc
+  var APP_VER = '2027-01-02.1';
   function isDesktopPlatform() {
     var p = '';
     try { p = String((tg && tg.platform) || ''); } catch (e) {}
@@ -987,12 +990,33 @@
       if (tg && typeof tg.exitFullscreen === 'function') tg.exitFullscreen();
     } catch (e) {}
   }
+  // На десктопе: если Telegram сообщает fullscreen — выходим из него; иначе закрываем Mini App (возврат в чат)
+  function desktopExitAction() {
+    if (!tg) return;
+    var fs = false;
+    try { fs = (tg.isFullscreen === true); } catch (e) {}
+    if (fs && typeof tg.exitFullscreen === 'function') { exitFullscreenSafe(); return; }
+    try { if (typeof tg.close === 'function') tg.close(); } catch (e) {}
+  }
+  function tgInfo() {
+    if (!tg) return 'браузер (вне Telegram)';
+    var p = '?', v = '?', fs = '?';
+    try {
+      p = tg.platform || '?';
+      v = tg.version || '?';
+      fs = String(tg.isFullscreen);
+    } catch (e) {}
+    return 'Telegram platform=' + p + ', version=' + v + ', fullscreen=' + fs + ', exitFs=' + (typeof tg.exitFullscreen === 'function');
+  }
   function updateFsButton() {
     var btn = $('fs-exit');
     if (!btn) return;
+    if (!(tg && isDesktopPlatform())) { btn.hidden = true; return; }
     var fs = false;
-    try { fs = !!(tg && tg.isFullscreen === true); } catch (e) {}
-    btn.hidden = !(fs && isDesktopPlatform());
+    try { fs = (tg.isFullscreen === true); } catch (e) {}
+    btn.hidden = false;
+    btn.textContent = fs ? '⤡ Свернуть' : '✕ Закрыть';
+    btn.title = fs ? 'Выйти из полноэкранного режима (Esc)' : 'Закрыть приложение и вернуться в чат (Esc)';
   }
 
   // Отступ под плавающие кнопки Telegram в полноэкранном режиме («✕ Закрыть», меню)
@@ -1032,9 +1056,9 @@
     } catch (e) {}
     try {
       var fsBtn = $('fs-exit');
-      if (fsBtn) fsBtn.addEventListener('click', function () { exitFullscreenSafe(); });
+      if (fsBtn) fsBtn.addEventListener('click', function () { desktopExitAction(); });
       document.addEventListener('keydown', function (e) {
-        if ((e.key === 'Escape' || e.key === 'Esc') && tg && tg.isFullscreen === true) exitFullscreenSafe();
+        if ((e.key === 'Escape' || e.key === 'Esc') && tg && isDesktopPlatform()) desktopExitAction();
       });
     } catch (e) {}
     // если полноэкранный режим не включился сразу — пробуем ещё раз при первом касании
