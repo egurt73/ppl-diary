@@ -96,7 +96,8 @@
     expanded: null,
     editing: null
   };
-  var rirSel = 2;
+  var DEFAULT_RIR = 1;
+  var rirSel = DEFAULT_RIR;
 
   // ------------------- Утилиты -------------------
   function $(id) { return document.getElementById(id); }
@@ -164,11 +165,8 @@
     return null;
   }
   function lastRirFor(exIdx) {
-    var a = state.active;
-    for (var i = a.sets.length - 1; i >= 0; i--) {
-      if (a.sets[i].ex === exIdx) return a.sets[i].rir;
-    }
-    return 2;
+    // По умолчанию для каждого подхода выбран RIR 1 (меняется тапом по чипу)
+    return DEFAULT_RIR;
   }
 
   async function saveActive() {
@@ -185,7 +183,7 @@
     if (!PROGRAM[day]) return;
     state.active = { day: day, startedAt: Date.now(), sets: [], skipped: [] };
     state.editing = null;
-    rirSel = 2;
+    rirSel = DEFAULT_RIR;
     await saveActive();
     state.tab = 'workout';
     render();
