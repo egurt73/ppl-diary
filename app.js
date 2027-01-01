@@ -11,7 +11,7 @@
       { name: 'Махи гантелями в стороны', sets: 3, reps: '12–15' },
       { name: 'Разгибания на трицепс канатом', sets: 3, reps: '10–12' },
       { name: 'Французский жим лёжа (EZ/гантели)', sets: 3, reps: '8–10' },
-      { name: 'Скручивания на пресс', sets: 3, reps: '15–20' }
+      { name: 'Скручивания на пресс', sets: 3, reps: '15–20', noWeight: true }
     ],
     PULL: [
       { name: 'Тяга верхнего блока прямыми руками — АКТИВАЦИЯ', sets: 2, reps: '12–15 (RIR 4)' },
@@ -22,7 +22,7 @@
       { name: 'Обратные разведения в Pec-Deck (задняя дельта)', sets: 3, reps: '12–15 (с фев: 4)' },
       { name: 'Подъём штанги на бицепс', sets: 3, reps: '8–10', anchor: true },
       { name: 'Молотки', sets: 3, reps: '10–12' },
-      { name: 'Скручивания на пресс', sets: 2, reps: '15–20' }
+      { name: 'Скручивания на пресс', sets: 2, reps: '15–20', noWeight: true }
     ],
     LEGS: [
       { name: 'Жим ногами', sets: 4, reps: '8–10', anchor: true },
@@ -36,13 +36,13 @@
   };
 
   var tg = (window.Telegram && window.Telegram.WebApp) ? window.Telegram.WebApp : null;
-  var IS_TG = false;
-  try { IS_TG = !!(tg && tg.initData && tg.initData.length > 0); } catch (e) { IS_TG = false; }
+  var HAS_CLOUD = false;
+  try { HAS_CLOUD = !!(tg && tg.CloudStorage && typeof tg.CloudStorage.getItem === 'function'); } catch (e) { HAS_CLOUD = false; }
 
   // ------------------- Хранилище -------------------
   var store = {
     get: function (k) {
-      if (IS_TG) {
+      if (HAS_CLOUD) {
         return new Promise(function (res) {
           try { tg.CloudStorage.getItem(k, function (err, val) { res(err || val == null ? null : val); }); }
           catch (e) { res(null); }
@@ -51,7 +51,7 @@
       try { return Promise.resolve(localStorage.getItem('ppl_' + k)); } catch (e) { return Promise.resolve(null); }
     },
     set: function (k, v) {
-      if (IS_TG) {
+      if (HAS_CLOUD) {
         return new Promise(function (res) {
           try { tg.CloudStorage.setItem(k, String(v), function (err) { res(!err); }); }
           catch (e) { res(false); }
@@ -61,7 +61,7 @@
       return Promise.resolve(true);
     },
     del: function (k) {
-      if (IS_TG) {
+      if (HAS_CLOUD) {
         return new Promise(function (res) {
           try { tg.CloudStorage.removeItem(k, function () { res(true); }); }
           catch (e) { res(false); }
@@ -71,7 +71,7 @@
       return Promise.resolve(true);
     },
     keys: function () {
-      if (IS_TG) {
+      if (HAS_CLOUD) {
         return new Promise(function (res) {
           try { tg.CloudStorage.getKeys(function (err, keys) { res(err || !keys ? [] : keys); }); }
           catch (e) { res([]); }
@@ -93,7 +93,8 @@
     tab: 'workout',
     active: null,
     sessions: [],
-    expanded: null
+    expanded: null,
+    editing: null
   };
   var rirSel = 2;
 
@@ -150,14 +151,14 @@
     var a = state.active;
     if (a) {
       for (var i = a.sets.length - 1; i >= 0; i--) {
-        if (a.sets[i].ex === exIdx) return a.sets[i].w;
+        if (a.sets[i].ex === exIdx && a.sets[i].w > 0) return a.sets[i].w;
       }
     }
     var name = PROGRAM[a.day][exIdx].name;
     for (var s = 0; s < state.sessions.length; s++) {
       var sets = state.sessions[s].sets || [];
       for (var j = sets.length - 1; j >= 0; j--) {
-        if (sets[j].name === name) return sets[j].w;
+        if (sets[j].name === name && sets[j].w > 0) return sets[j].w;
       }
     }
     return null;
@@ -171,13 +172,19 @@
   }
 
   async function saveActive() {
-    if (state.active) await store.set('active', JSON.stringify(state.active));
-    else await store.del('active');
+    if (state.active) return await store.set('active', JSON.stringify(state.active));
+    return await store.del('active');
+  }
+
+  function setLabel(ex, s) {
+    if (ex && ex.noWeight) return s.r + ' повт · RIR' + s.rir;
+    return fmtNum(s.w) + ' × ' + s.r + ' · RIR ' + s.rir;
   }
 
   async function startWorkout(day) {
     if (!PROGRAM[day]) return;
     state.active = { day: day, startedAt: Date.now(), sets: [], skipped: [] };
+    state.editing = null;
     rirSel = 2;
     await saveActive();
     state.tab = 'workout';
@@ -186,18 +193,36 @@
 
   async function logSet() {
     if (!state.active) return;
-    var wEl = $('in-w'), rEl = $('in-r');
-    var w = parseFloat(String(wEl.value || '').replace(',', '.'));
-    var r = parseInt(String(rEl.value || ''), 10);
-    var rir = rirSel;
-    if (!(w > 0 && w <= 2000)) { toast('Введи вес, кг'); return; }
-    if (!(r >= 1 && r <= 200)) { toast('Введи повторы'); return; }
     var a = state.active;
-    var exIdx = currentEx(a);
+    var editing = (state.editing != null && a.sets[state.editing]) ? state.editing : null;
+    var exIdx = editing != null ? a.sets[editing].ex : currentEx(a);
     if (exIdx < 0) { toast('Все упражнения выполнены'); return; }
+    var ex = PROGRAM[a.day][exIdx];
+    var noW = !!ex.noWeight;
+
+    var rEl = $('in-r');
+    var r = parseInt(String((rEl && rEl.value) || ''), 10);
+    var w = 0;
+    if (!noW) {
+      var wEl = $('in-w');
+      w = parseFloat(String((wEl && wEl.value) || '').replace(',', '.'));
+      if (!(w > 0 && w <= 2000)) { toast('Введи вес, кг'); return; }
+    }
+    if (!(r >= 1 && r <= 200)) { toast('Введи повторы'); return; }
+    var rir = rirSel;
+
+    if (editing != null) {
+      var s = a.sets[editing];
+      s.w = w; s.r = r; s.rir = rir;
+      state.editing = null;
+      var okSaved = await saveActive();
+      render();
+      toast((okSaved ? '✓ Исправлено: ' : '⚠️ Не сохранилось в облако: ') + setLabel(ex, s));
+      return;
+    }
 
     a.sets.push({ ex: exIdx, w: w, r: r, rir: rir });
-    await saveActive();
+    var saved = await saveActive();
 
     var finished = currentEx(a) === -1;
     if (finished) {
@@ -207,7 +232,7 @@
       render();
     } else {
       render();
-      toast('✓ ' + fmtNum(w) + ' × ' + r + ' · RIR ' + rir);
+      toast((saved ? '✓ ' : '⚠️ Нет связи с облаком · ') + setLabel(ex, a.sets[a.sets.length - 1]));
     }
   }
 
@@ -234,14 +259,15 @@
     var ts = a.startedAt || Date.now();
     var rec = { day: a.day, date: ts, sets: sets };
     var key = sessionKey(ts);
-    await store.set(key, JSON.stringify(rec));
+    var savedOk = await store.set(key, JSON.stringify(rec));
     rec.key = key;
     state.sessions.unshift(rec);
     state.active = null;
+    state.editing = null;
     await saveActive();
     if (!silent) {
       var t = totals(sets);
-      toast('Тренировка сохранена: ' + t.n + ' подходов, ' + Math.round(t.tonnage) + ' кг');
+      toast((savedOk ? 'Тренировка сохранена: ' : '⚠️ Не сохранилось в облако: ') + t.n + ' подходов, ' + Math.round(t.tonnage) + ' кг');
     }
   }
 
@@ -344,14 +370,21 @@
     }
 
     var ex = list[exIdx];
-    var exSets = a.sets.filter(function (s) { return s.ex === exIdx; });
-    var prevW = lastWeightFor(exIdx);
-    rirSel = lastRirFor(exIdx);
+    var noW = !!ex.noWeight;
+    var exSets = [];
+    a.sets.forEach(function (s, idx) { if (s.ex === exIdx) exSets.push({ s: s, idx: idx }); });
+
+    var editingIdx = (state.editing != null && a.sets[state.editing] && a.sets[state.editing].ex === exIdx) ? state.editing : null;
+    var editSet = editingIdx != null ? a.sets[editingIdx] : null;
+
+    var prevW = editSet ? editSet.w : lastWeightFor(exIdx);
+    var prevR = editSet ? editSet.r : '';
+    rirSel = editSet ? editSet.rir : lastRirFor(exIdx);
 
     html += '<div class="card" id="ex-card">' +
       '<div class="ex-head"><span class="ex-name">' + esc(ex.name) + '</span>' +
       '<span class="ex-meta">' + (exIdx + 1) + '/' + list.length + '</span></div>' +
-      '<div class="muted">Цель: ' + ex.sets + '×' + esc(ex.reps) + '</div>' +
+      '<div class="muted">Цель: ' + ex.sets + '×' + esc(ex.reps) + (noW ? ' · без веса' : '') + '</div>' +
       '<div class="dots">';
     for (var i = 0; i < ex.sets; i++) {
       html += '<span class="dot' + (i < exSets.length ? ' done' : '') + '"></span>';
@@ -359,19 +392,26 @@
     html += '</div>';
     if (exSets.length) {
       html += '<div class="chips">';
-      exSets.forEach(function (s) {
-        html += '<span class="chip ok">' + fmtNum(s.w) + '×' + s.r + ' RIR' + s.rir + '</span>';
+      exSets.forEach(function (o) {
+        var s = o.s;
+        var label = noW ? (s.r + ' повт · RIR' + s.rir) : (fmtNum(s.w) + '×' + s.r + ' RIR' + s.rir);
+        html += '<button class="chip chip-btn' + (editingIdx === o.idx ? ' sel' : '') + '" data-action="edit" data-idx="' + o.idx + '">' + label + ' ✎</button>';
       });
       html += '</div>';
     } else {
       html += '<div class="muted" style="margin:8px 0">Подходов пока нет</div>';
     }
 
+    if (editSet) {
+      html += '<div style="margin:6px 0;font-size:13px;color:var(--accent)">✎ Редактирование подхода — исправь значения и нажми «Сохранить»</div>';
+    }
+
     html += '<div class="row tight">' +
-      '<label class="field">Вес, кг' +
-      '<input id="in-w" type="number" inputmode="decimal" step="0.5" min="0" placeholder="вес" value="' + (prevW != null ? fmtNum(prevW).replace(',', '.') : '') + '"></label>' +
+      (noW ? '' :
+        '<label class="field">Вес, кг' +
+        '<input id="in-w" type="number" inputmode="decimal" step="0.5" min="0" placeholder="вес" value="' + (prevW != null ? fmtNum(prevW).replace(',', '.') : '') + '"></label>') +
       '<label class="field">Повторы' +
-      '<input id="in-r" type="number" inputmode="numeric" step="1" min="1" placeholder="' + esc(String(ex.reps).split(/[–\-+ ]/)[0] || '') + '"></label>' +
+      '<input id="in-r" type="number" inputmode="numeric" step="1" min="1" placeholder="' + esc(String(ex.reps).split(/[–\-+ ]/)[0] || '') + '" value="' + (prevR !== '' ? prevR : '') + '"></label>' +
       '</div>' +
       '<div class="muted" style="margin-top:10px">RIR — сколько повторов осталось в запасе (0 = отказ, 4 = легко)</div>' +
       '<div class="rir-row">';
@@ -380,11 +420,17 @@
     }
     html += '</div>' +
       '<div class="actions">' +
-      '<button class="btn" data-action="log">✓ Записать подход</button>' +
-      '<div class="row tight">' +
-      '<button class="btn secondary small" data-action="skip">⏭ Пропустить</button>' +
-      '<button class="btn secondary small" data-action="finish">Завершить</button>' +
-      '</div></div></div>';
+      '<button class="btn" data-action="log">' + (editSet ? '✓ Сохранить изменения' : '✓ Записать подход') + '</button>' +
+      (editSet
+        ? '<div class="row tight">' +
+          '<button class="btn secondary small" data-action="cancel-edit">Отмена</button>' +
+          '<button class="btn secondary small" data-action="delete-edit">🗑 Удалить подход</button>' +
+          '</div>'
+        : '<div class="row tight">' +
+          '<button class="btn secondary small" data-action="skip">⏭ Пропустить</button>' +
+          '<button class="btn secondary small" data-action="finish">Завершить</button>' +
+          '</div>') +
+      '</div></div>';
 
     return html;
   }
@@ -412,7 +458,7 @@
         groups.forEach(function (g) {
           html += '<div style="margin:6px 0"><div class="muted">' + esc(g.name) + '</div><div class="chips">';
           g.sets.forEach(function (st) {
-            html += '<span class="chip">' + fmtNum(st.w) + '×' + st.r + ' RIR' + st.rir + '</span>';
+            html += '<span class="chip">' + (Number(st.w) > 0 ? fmtNum(st.w) + '×' + st.r : st.r + ' повт') + ' RIR' + st.rir + '</span>';
           });
           html += '</div></div>';
         });
@@ -459,7 +505,11 @@
     html += '<div class="card"><div class="row tight">' +
       '<button class="btn secondary small" data-action="export">Экспорт JSON</button>' +
       '<button class="btn secondary small" data-action="import">Импорт JSON</button>' +
-      '</div><div class="muted" style="margin-top:8px">Резервная копия: файл со всеми тренировками. Восстановление — кнопкой «Импорт JSON».</div></div>';
+      '<button class="btn secondary small" data-action="reload">🔄 Обновить</button>' +
+      '</div>' +
+      '<div class="muted" style="margin-top:8px">Хранилище: ' + (HAS_CLOUD ? '☁️ Telegram CloudStorage' : '💾 локально в этом браузере') +
+      ' · тренировок: ' + state.sessions.length + '</div>' +
+      '<div class="muted" style="margin-top:4px">На хостинге данные не хранятся — только файлы приложения. Записи идут в облако Telegram, привязанное к твоему аккаунту.</div></div>';
 
     return html;
   }
@@ -523,6 +573,23 @@
       skipExercise();
     } else if (act === 'finish') {
       finishActive(false).then(render);
+    } else if (act === 'edit') {
+      var idx = parseInt(t.getAttribute('data-idx'), 10);
+      if (!isNaN(idx) && state.active && state.active.sets[idx]) {
+        state.editing = idx;
+        render();
+      }
+    } else if (act === 'cancel-edit') {
+      state.editing = null;
+      render();
+    } else if (act === 'delete-edit') {
+      if (state.editing != null && state.active && state.active.sets[state.editing]) {
+        state.active.sets.splice(state.editing, 1);
+        state.editing = null;
+        saveActive().then(function () { render(); toast('Подход удалён'); });
+      }
+    } else if (act === 'reload') {
+      loadAll().then(function () { render(); toast('Данные перезагружены из хранилища'); });
     } else if (act === 'toggle') {
       var key = t.getAttribute('data-key');
       state.expanded = (state.expanded === key) ? null : key;
@@ -552,14 +619,12 @@
 
   async function boot() {
     try {
-      if (tg) {
-        tg.ready();
-        tg.expand();
-        if (!IS_TG) $('mode-badge').hidden = false;
-      } else {
-        $('mode-badge').hidden = false;
-      }
+      if (tg) { tg.ready(); tg.expand(); }
     } catch (e) {}
+    var badge = $('mode-badge');
+    badge.hidden = false;
+    badge.textContent = HAS_CLOUD ? '☁️ Telegram' : '💾 локально';
+    badge.title = HAS_CLOUD ? 'Данные сохраняются в Telegram CloudStorage' : 'CloudStorage недоступен — данные только в этом браузере';
     bindEvents();
     try { await loadAll(); } catch (e) {}
     render();
