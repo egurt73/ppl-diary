@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Дневник PPL</title>
+<link rel="stylesheet" href="style.css">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+</head>
+<body>
+<div id="app">
+  <header id="topbar">
+    <div class="logo">Дневник PPL</div>
+    <div id="mode-badge" class="badge" hidden>локально</div>
+  </header>
+  <main id="view"></main>
+  <nav id="tabs">
+    <button data-tab="workout" class="tab active">Тренировка</button>
+    <button data-tab="history" class="tab">История</button>
+    <button data-tab="stats" class="tab">Сводка</button>
+  </nav>
+</div>
+<div id="toast" class="toast"></div>
+<input type="file" id="import-file" accept=".json,application/json" hidden>
+<script src="app.js"></script>
+</body>
+</html>
