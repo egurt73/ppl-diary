@@ -452,14 +452,25 @@
     else view.innerHTML = renderStats();
   }
 
+  var CYCLE = ['PUSH', 'PULL', 'LEGS'];
+  function nextDay() {
+    if (!state.sessions.length) return 'PUSH';
+    var last = state.sessions.slice().sort(function (a, b) { return (b.date || 0) - (a.date || 0); })[0];
+    var i = CYCLE.indexOf(last.day);
+    if (i < 0) return 'PUSH';
+    return CYCLE[(i + 1) % CYCLE.length];
+  }
+
   function renderWorkout() {
     if (!state.active) {
-      var html = '<div class="section-title">Выбери день</div>';
+      var nxt = nextDay();
+      var html = '<div class="section-title">Выбери день · цикл ' + CYCLE.join(' → ') + '</div>';
       ['PUSH', 'PULL', 'LEGS'].forEach(function (day) {
         var list = PROGRAM[day];
         var sets = list.reduce(function (a, e) { return a + e.sets; }, 0);
-        html += '<div class="card day-card">' +
-          '<div><div class="ex-name">' + day + '</div>' +
+        var isNext = day === nxt;
+        html += '<div class="card day-card' + (isNext ? ' next' : '') + '" data-day-card="' + day + '">' +
+          '<div><div class="ex-name">' + day + (isNext ? ' <span class="next-badge">следующая</span>' : '') + '</div>' +
           '<div class="muted">' + list.length + ' упражнений · ' + sets + ' подходов</div></div>' +
           '<button class="btn" data-action="start" data-day="' + day + '">Начать</button>' +
           '</div>';
