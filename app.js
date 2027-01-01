@@ -976,6 +976,25 @@
     } catch (e) {}
   }
 
+  // Выход из полноэкранного режима (десктоп: кнопка «⤡ Свернуть» и Esc; на телефоне — свайп/«Закрыть»)
+  function isDesktopPlatform() {
+    var p = '';
+    try { p = String((tg && tg.platform) || ''); } catch (e) {}
+    return ['tdesktop', 'macos', 'windows', 'linux'].indexOf(p) >= 0;
+  }
+  function exitFullscreenSafe() {
+    try {
+      if (tg && typeof tg.exitFullscreen === 'function') tg.exitFullscreen();
+    } catch (e) {}
+  }
+  function updateFsButton() {
+    var btn = $('fs-exit');
+    if (!btn) return;
+    var fs = false;
+    try { fs = !!(tg && tg.isFullscreen === true); } catch (e) {}
+    btn.hidden = !(fs && isDesktopPlatform());
+  }
+
   // Отступ под плавающие кнопки Telegram в полноэкранном режиме («✕ Закрыть», меню)
   function insetTopOf(obj) {
     if (obj === null || obj === undefined) return null;
@@ -1002,14 +1021,21 @@
 
   async function boot() {
     try {
-      if (tg) { tg.ready(); tg.expand(); requestFullscreenSafe(); applySafeInsets(); }
+      if (tg) { tg.ready(); tg.expand(); requestFullscreenSafe(); applySafeInsets(); updateFsButton(); }
     } catch (e) {}
     try {
       if (tg && typeof tg.onEvent === 'function') {
         ['safeAreaChanged', 'contentSafeAreaChanged', 'fullscreenChanged', 'viewportChanged'].forEach(function (ev) {
-          tg.onEvent(ev, applySafeInsets);
+          tg.onEvent(ev, function () { applySafeInsets(); updateFsButton(); });
         });
       }
+    } catch (e) {}
+    try {
+      var fsBtn = $('fs-exit');
+      if (fsBtn) fsBtn.addEventListener('click', function () { exitFullscreenSafe(); });
+      document.addEventListener('keydown', function (e) {
+        if ((e.key === 'Escape' || e.key === 'Esc') && tg && tg.isFullscreen === true) exitFullscreenSafe();
+      });
     } catch (e) {}
     // если полноэкранный режим не включился сразу — пробуем ещё раз при первом касании
     try {
