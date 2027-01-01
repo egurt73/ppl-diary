@@ -1,0 +1,570 @@
+/* Дневник PPL — Telegram Mini App (статика + Telegram CloudStorage / localStorage) */
+(function () {
+  'use strict';
+
+  var PROGRAM = {
+    PUSH: [
+      { name: 'Жим в тренажёре', sets: 4, reps: '6–10', anchor: true },
+      { name: 'Жим гантелей наклонная 30°', sets: 3, reps: '8–10', anchor: true },
+      { name: 'Pec-Deck / кроссовер', sets: 3, reps: '12–15' },
+      { name: 'Жим гантелей сидя с упором спины (80–85°)', sets: 3, reps: '8–10', anchor: true },
+      { name: 'Махи гантелями в стороны', sets: 3, reps: '12–15' },
+      { name: 'Разгибания на трицепс канатом', sets: 3, reps: '10–12' },
+      { name: 'Французский жим лёжа (EZ/гантели)', sets: 3, reps: '8–10' },
+      { name: 'Скручивания на пресс', sets: 3, reps: '15–20' }
+    ],
+    PULL: [
+      { name: 'Тяга верхнего блока прямыми руками — АКТИВАЦИЯ', sets: 2, reps: '12–15 (RIR 4)' },
+      { name: 'Тяга верхнего блока нейтральным хватом', sets: 4, reps: '8–10', anchor: true },
+      { name: 'Тяга в тренажёре с упором грудью', sets: 4, reps: '8–10', anchor: true },
+      { name: 'Тяга гантели одной рукой с упором о скамью', sets: 3, reps: '10–12', anchor: true },
+      { name: 'Тяга верхнего блока прямыми руками — ДОБИВКА', sets: 2, reps: '12–15' },
+      { name: 'Обратные разведения в Pec-Deck (задняя дельта)', sets: 3, reps: '12–15 (с фев: 4)' },
+      { name: 'Подъём штанги на бицепс', sets: 3, reps: '8–10', anchor: true },
+      { name: 'Молотки', sets: 3, reps: '10–12' },
+      { name: 'Скручивания на пресс', sets: 2, reps: '15–20' }
+    ],
+    LEGS: [
+      { name: 'Жим ногами', sets: 4, reps: '8–10', anchor: true },
+      { name: 'Приседания в «Колодце» (приседания с поясом)', sets: 3, reps: '8–12' },
+      { name: 'Разгибания ног сидя', sets: 3, reps: '12–15', anchor: true },
+      { name: 'Сгибания ног лёжа/сидя', sets: 4, reps: '10–12', anchor: true },
+      { name: 'Румынская тяга с гантелями', sets: 3, reps: '10–12', anchor: true },
+      { name: 'Разведение + сведение ног (суперсет)', sets: 3, reps: '15+15' },
+      { name: 'Подъёмы на носки стоя/сидя', sets: 4, reps: '15–20' }
+    ]
+  };
+
+  var tg = (window.Telegram && window.Telegram.WebApp) ? window.Telegram.WebApp : null;
+  var IS_TG = false;
+  try { IS_TG = !!(tg && tg.initData && tg.initData.length > 0); } catch (e) { IS_TG = false; }
+
+  // ------------------- Хранилище -------------------
+  var store = {
+    get: function (k) {
+      if (IS_TG) {
+        return new Promise(function (res) {
+          try { tg.CloudStorage.getItem(k, function (err, val) { res(err || val == null ? null : val); }); }
+          catch (e) { res(null); }
+        });
+      }
+      try { return Promise.resolve(localStorage.getItem('ppl_' + k)); } catch (e) { return Promise.resolve(null); }
+    },
+    set: function (k, v) {
+      if (IS_TG) {
+        return new Promise(function (res) {
+          try { tg.CloudStorage.setItem(k, String(v), function (err) { res(!err); }); }
+          catch (e) { res(false); }
+        });
+      }
+      try { localStorage.setItem('ppl_' + k, String(v)); } catch (e) {}
+      return Promise.resolve(true);
+    },
+    del: function (k) {
+      if (IS_TG) {
+        return new Promise(function (res) {
+          try { tg.CloudStorage.removeItem(k, function () { res(true); }); }
+          catch (e) { res(false); }
+        });
+      }
+      try { localStorage.removeItem('ppl_' + k); } catch (e) {}
+      return Promise.resolve(true);
+    },
+    keys: function () {
+      if (IS_TG) {
+        return new Promise(function (res) {
+          try { tg.CloudStorage.getKeys(function (err, keys) { res(err || !keys ? [] : keys); }); }
+          catch (e) { res([]); }
+        });
+      }
+      var out = [];
+      try {
+        for (var i = 0; i < localStorage.length; i++) {
+          var k = localStorage.key(i);
+          if (k && k.indexOf('ppl_') === 0) out.push(k.slice(4));
+        }
+      } catch (e) {}
+      return Promise.resolve(out);
+    }
+  };
+
+  // ------------------- Состояние -------------------
+  var state = {
+    tab: 'workout',
+    active: null,
+    sessions: [],
+    expanded: null
+  };
+  var rirSel = 2;
+
+  // ------------------- Утилиты -------------------
+  function $(id) { return document.getElementById(id); }
+  function esc(s) {
+    return String(s).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  }
+  function fmtNum(x) { return (Math.round(Number(x) * 10) / 10).toString().replace('.', ','); }
+  function pad2(n) { return n < 10 ? '0' + n : '' + n; }
+  function ddmm(ts) { var d = new Date(ts); return pad2(d.getDate()) + '.' + pad2(d.getMonth() + 1); }
+  function dateTime(ts) { var d = new Date(ts); return ddmm(ts) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()); }
+  function sessionKey(ts) {
+    var d = new Date(ts);
+    return 'k_' + d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate()) + pad2(d.getHours()) + pad2(d.getMinutes()) + pad2(d.getSeconds());
+  }
+  function toast(text) {
+    var el = $('toast');
+    el.textContent = text;
+    el.classList.add('show');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { el.classList.remove('show'); }, 2200);
+  }
+  function totals(sets) {
+    var tonnage = 0;
+    sets.forEach(function (s) { tonnage += (Number(s.w) || 0) * (Number(s.r) || 0); });
+    return { n: sets.length, tonnage: tonnage };
+  }
+
+  // ------------------- Логика тренировки -------------------
+  function exCount(active, exIdx) {
+    return active.sets.filter(function (s) { return s.ex === exIdx; }).length;
+  }
+  function currentEx(active) {
+    var list = PROGRAM[active.day];
+    if (!list) return -1;
+    for (var i = 0; i < list.length; i++) {
+      if (active.skipped.indexOf(i) >= 0) continue;
+      if (exCount(active, i) < list[i].sets) return i;
+    }
+    return -1;
+  }
+  function totalSetsForActive(active) {
+    var list = PROGRAM[active.day] || [];
+    var total = 0;
+    list.forEach(function (e, i) {
+      if (active.skipped.indexOf(i) < 0) total += e.sets;
+    });
+    return total;
+  }
+  function lastWeightFor(exIdx) {
+    var a = state.active;
+    if (a) {
+      for (var i = a.sets.length - 1; i >= 0; i--) {
+        if (a.sets[i].ex === exIdx) return a.sets[i].w;
+      }
+    }
+    var name = PROGRAM[a.day][exIdx].name;
+    for (var s = 0; s < state.sessions.length; s++) {
+      var sets = state.sessions[s].sets || [];
+      for (var j = sets.length - 1; j >= 0; j--) {
+        if (sets[j].name === name) return sets[j].w;
+      }
+    }
+    return null;
+  }
+  function lastRirFor(exIdx) {
+    var a = state.active;
+    for (var i = a.sets.length - 1; i >= 0; i--) {
+      if (a.sets[i].ex === exIdx) return a.sets[i].rir;
+    }
+    return 2;
+  }
+
+  async function saveActive() {
+    if (state.active) await store.set('active', JSON.stringify(state.active));
+    else await store.del('active');
+  }
+
+  async function startWorkout(day) {
+    if (!PROGRAM[day]) return;
+    state.active = { day: day, startedAt: Date.now(), sets: [], skipped: [] };
+    rirSel = 2;
+    await saveActive();
+    state.tab = 'workout';
+    render();
+  }
+
+  async function logSet() {
+    if (!state.active) return;
+    var wEl = $('in-w'), rEl = $('in-r');
+    var w = parseFloat(String(wEl.value || '').replace(',', '.'));
+    var r = parseInt(String(rEl.value || ''), 10);
+    var rir = rirSel;
+    if (!(w > 0 && w <= 2000)) { toast('Введи вес, кг'); return; }
+    if (!(r >= 1 && r <= 200)) { toast('Введи повторы'); return; }
+    var a = state.active;
+    var exIdx = currentEx(a);
+    if (exIdx < 0) { toast('Все упражнения выполнены'); return; }
+
+    a.sets.push({ ex: exIdx, w: w, r: r, rir: rir });
+    await saveActive();
+
+    var finished = currentEx(a) === -1;
+    if (finished) {
+      render();
+      await finishActive(false);
+      state.tab = 'workout';
+      render();
+    } else {
+      render();
+      toast('✓ ' + fmtNum(w) + ' × ' + r + ' · RIR ' + rir);
+    }
+  }
+
+  async function skipExercise() {
+    if (!state.active) return;
+    var exIdx = currentEx(state.active);
+    if (exIdx < 0) return;
+    if (state.active.skipped.indexOf(exIdx) < 0) state.active.skipped.push(exIdx);
+    await saveActive();
+    if (currentEx(state.active) === -1) { await finishActive(false); }
+    render();
+  }
+
+  async function finishActive(silent) {
+    var a = state.active;
+    if (!a) return;
+    var list = PROGRAM[a.day] || [];
+    var sets = a.sets.map(function (s) {
+      return {
+        name: list[s.ex] ? list[s.ex].name : ('Упражнение ' + (s.ex + 1)),
+        w: s.w, r: s.r, rir: s.rir
+      };
+    });
+    var ts = a.startedAt || Date.now();
+    var rec = { day: a.day, date: ts, sets: sets };
+    var key = sessionKey(ts);
+    await store.set(key, JSON.stringify(rec));
+    rec.key = key;
+    state.sessions.unshift(rec);
+    state.active = null;
+    await saveActive();
+    if (!silent) {
+      var t = totals(sets);
+      toast('Тренировка сохранена: ' + t.n + ' подходов, ' + Math.round(t.tonnage) + ' кг');
+    }
+  }
+
+  // ------------------- Загрузка -------------------
+  async function loadAll() {
+    var actRaw = await store.get('active');
+    if (actRaw) {
+      try {
+        var a = JSON.parse(actRaw);
+        if (a && a.day && Array.isArray(a.sets)) {
+          if (!Array.isArray(a.skipped)) a.skipped = [];
+          state.active = a;
+        }
+      } catch (e) { state.active = null; }
+    }
+    var keys = (await store.keys()).filter(function (k) { return k.indexOf('k_') === 0; }).sort().reverse();
+    var list = [];
+    for (var i = 0; i < keys.length; i++) {
+      var v = await store.get(keys[i]);
+      if (!v) continue;
+      try {
+        var s = JSON.parse(v);
+        s.key = keys[i];
+        if (s && s.day && Array.isArray(s.sets)) list.push(s);
+      } catch (e) {}
+    }
+    state.sessions = list;
+  }
+
+  // ------------------- Сводка -------------------
+  function computeStats() {
+    var asc = state.sessions.slice().sort(function (a, b) { return a.date - b.date; });
+    var stat = {};
+    asc.forEach(function (s) {
+      (s.sets || []).forEach(function (st) {
+        if (!(Number(st.w) > 0)) return;
+        if (!stat[st.name]) {
+          stat[st.name] = { best: st.w, bestDate: s.date, first: st.w, count: 0 };
+        }
+        var o = stat[st.name];
+        o.count++;
+        if (st.w > o.best) { o.best = st.w; o.bestDate = s.date; }
+      });
+    });
+    return stat;
+  }
+
+  // ------------------- Рендер -------------------
+  function render() {
+    document.querySelectorAll('.tab').forEach(function (b) {
+      b.classList.toggle('active', b.getAttribute('data-tab') === state.tab);
+    });
+    var view = $('view');
+    if (state.tab === 'workout') view.innerHTML = renderWorkout();
+    else if (state.tab === 'history') view.innerHTML = renderHistory();
+    else view.innerHTML = renderStats();
+  }
+
+  function renderWorkout() {
+    if (!state.active) {
+      var html = '<div class="section-title">Выбери день</div>';
+      ['PUSH', 'PULL', 'LEGS'].forEach(function (day) {
+        var list = PROGRAM[day];
+        var sets = list.reduce(function (a, e) { return a + e.sets; }, 0);
+        html += '<div class="card day-card">' +
+          '<div><div class="ex-name">' + day + '</div>' +
+          '<div class="muted">' + list.length + ' упражнений · ' + sets + ' подходов</div></div>' +
+          '<button class="btn" data-action="start" data-day="' + day + '">Начать</button>' +
+          '</div>';
+      });
+      if (state.sessions.length) {
+        var last = state.sessions[0];
+        var t = totals(last.sets || []);
+        html += '<div class="section-title">Последняя тренировка</div>' +
+          '<div class="card"><div class="ex-head"><span class="ex-name">' + last.day + '</span>' +
+          '<span class="ex-meta">' + dateTime(last.date) + '</span></div>' +
+          '<div class="muted">' + t.n + ' подходов · ' + Math.round(t.tonnage) + ' кг</div></div>';
+      }
+      return html;
+    }
+
+    var a = state.active;
+    var list = PROGRAM[a.day] || [];
+    var total = totalSetsForActive(a);
+    var done = a.sets.length;
+    var pct = total > 0 ? Math.min(100, Math.round(done / total * 100)) : 0;
+    var exIdx = currentEx(a);
+
+    var html = '<div class="card">' +
+      '<div class="ex-head"><span class="ex-name">' + a.day + ' · тренировка</span>' +
+      '<span class="ex-meta">' + dateTime(a.startedAt || Date.now()) + '</span></div>' +
+      '<div class="progress"><div style="width:' + pct + '%"></div></div>' +
+      '<div class="muted">Подходов выполнено: ' + done + ' из ' + total + '</div>' +
+      '</div>';
+
+    if (exIdx < 0) {
+      html += '<div class="card"><h2>Все упражнения выполнены</h2>' +
+        '<button class="btn" data-action="finish">Завершить тренировку</button></div>';
+      return html;
+    }
+
+    var ex = list[exIdx];
+    var exSets = a.sets.filter(function (s) { return s.ex === exIdx; });
+    var prevW = lastWeightFor(exIdx);
+    rirSel = lastRirFor(exIdx);
+
+    html += '<div class="card" id="ex-card">' +
+      '<div class="ex-head"><span class="ex-name">' + esc(ex.name) + '</span>' +
+      '<span class="ex-meta">' + (exIdx + 1) + '/' + list.length + '</span></div>' +
+      '<div class="muted">Цель: ' + ex.sets + '×' + esc(ex.reps) + '</div>' +
+      '<div class="dots">';
+    for (var i = 0; i < ex.sets; i++) {
+      html += '<span class="dot' + (i < exSets.length ? ' done' : '') + '"></span>';
+    }
+    html += '</div>';
+    if (exSets.length) {
+      html += '<div class="chips">';
+      exSets.forEach(function (s) {
+        html += '<span class="chip ok">' + fmtNum(s.w) + '×' + s.r + ' RIR' + s.rir + '</span>';
+      });
+      html += '</div>';
+    } else {
+      html += '<div class="muted" style="margin:8px 0">Подходов пока нет</div>';
+    }
+
+    html += '<div class="row tight">' +
+      '<label class="field">Вес, кг' +
+      '<input id="in-w" type="number" inputmode="decimal" step="0.5" min="0" placeholder="вес" value="' + (prevW != null ? fmtNum(prevW).replace(',', '.') : '') + '"></label>' +
+      '<label class="field">Повторы' +
+      '<input id="in-r" type="number" inputmode="numeric" step="1" min="1" placeholder="' + esc(String(ex.reps).split(/[–\-+ ]/)[0] || '') + '"></label>' +
+      '</div>' +
+      '<div class="muted" style="margin-top:10px">RIR — сколько повторов осталось в запасе (0 = отказ, 4 = легко)</div>' +
+      '<div class="rir-row">';
+    for (var rr = 0; rr <= 4; rr++) {
+      html += '<button class="rir-btn' + (rr === rirSel ? ' sel' : '') + '" data-action="rir" data-rir="' + rr + '">' + rr + '</button>';
+    }
+    html += '</div>' +
+      '<div class="actions">' +
+      '<button class="btn" data-action="log">✓ Записать подход</button>' +
+      '<div class="row tight">' +
+      '<button class="btn secondary small" data-action="skip">⏭ Пропустить</button>' +
+      '<button class="btn secondary small" data-action="finish">Завершить</button>' +
+      '</div></div></div>';
+
+    return html;
+  }
+
+  function renderHistory() {
+    if (!state.sessions.length) {
+      return '<div class="card"><h2>История пуста</h2><div class="muted">Начни тренировку во вкладке «Тренировка».</div></div>';
+    }
+    var html = '<div class="section-title">Тренировки (' + state.sessions.length + ')</div><div class="card">';
+    state.sessions.forEach(function (s) {
+      var t = totals(s.sets || []);
+      var open = state.expanded === s.key;
+      html += '<div class="list-item" data-action="toggle" data-key="' + esc(s.key) + '">' +
+        '<div><div class="ex-name">' + s.day + '</div>' +
+        '<div class="muted">' + dateTime(s.date) + ' · ' + t.n + ' подходов · ' + Math.round(t.tonnage) + ' кг</div></div>' +
+        '<span class="muted">' + (open ? '▲' : '▼') + '</span></div>';
+      if (open) {
+        var groups = [];
+        (s.sets || []).forEach(function (st) {
+          var g = groups.filter(function (x) { return x.name === st.name; })[0];
+          if (!g) { g = { name: st.name, sets: [] }; groups.push(g); }
+          g.sets.push(st);
+        });
+        html += '<div style="padding:4px 0 10px">';
+        groups.forEach(function (g) {
+          html += '<div style="margin:6px 0"><div class="muted">' + esc(g.name) + '</div><div class="chips">';
+          g.sets.forEach(function (st) {
+            html += '<span class="chip">' + fmtNum(st.w) + '×' + st.r + ' RIR' + st.rir + '</span>';
+          });
+          html += '</div></div>';
+        });
+        html += '</div>';
+      }
+    });
+    html += '</div>';
+    return html;
+  }
+
+  function renderStats() {
+    var stat = computeStats();
+    var html = '';
+    if (!state.sessions.length) {
+      return '<div class="card"><h2>Сводка</h2><div class="muted">Пока нет записанных тренировок.</div></div>';
+    }
+    html += '<div class="section-title">Якорные упражнения (★) — лучший вес и прибавка</div><div class="card">';
+    ['PUSH', 'PULL', 'LEGS'].forEach(function (day) {
+      PROGRAM[day].forEach(function (e) {
+        if (!e.anchor) return;
+        var s = stat[e.name];
+        if (!s) return;
+        var delta = s.best - s.first;
+        html += '<div class="stat-row"><span class="name"><span class="anchor-star">★</span>' + esc(e.name) + '</span>' +
+          '<span class="num">' + fmtNum(s.best) + ' кг</span>' +
+          '<span class="delta' + (delta > 0 ? '' : ' none') + '">' + (delta > 0 ? '+' + fmtNum(delta) : (delta < 0 ? fmtNum(delta) : '—')) + '</span></div>';
+      });
+    });
+    html += '</div>';
+
+    html += '<div class="section-title">Остальные упражнения — лучший вес</div><div class="card">';
+    var others = Object.keys(stat).filter(function (n) {
+      var isAnchor = false;
+      ['PUSH', 'PULL', 'LEGS'].forEach(function (day) { PROGRAM[day].forEach(function (e) { if (e.name === n && e.anchor) isAnchor = true; }); });
+      return !isAnchor;
+    }).sort(function (a, b) { return a.localeCompare(b, 'ru'); });
+    if (!others.length) html += '<div class="muted">Пока нет данных</div>';
+    others.forEach(function (n) {
+      var s = stat[n];
+      html += '<div class="stat-row"><span class="name">' + esc(n) + '</span><span class="num">' + fmtNum(s.best) + ' кг</span></div>';
+    });
+    html += '</div>';
+
+    html += '<div class="card"><div class="row tight">' +
+      '<button class="btn secondary small" data-action="export">Экспорт JSON</button>' +
+      '<button class="btn secondary small" data-action="import">Импорт JSON</button>' +
+      '</div><div class="muted" style="margin-top:8px">Резервная копия: файл со всеми тренировками. Восстановление — кнопкой «Импорт JSON».</div></div>';
+
+    return html;
+  }
+
+  // ------------------- Экспорт / импорт -------------------
+  function exportJson() {
+    var data = {
+      v: 1,
+      exportedAt: new Date().toISOString(),
+      sessions: state.sessions.map(function (s) { return { day: s.day, date: s.date, sets: s.sets }; }),
+      active: state.active
+    };
+    var blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'ppl_backup_' + new Date().toISOString().slice(0, 10) + '.json';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+    toast('Файл резервной копии сохранён');
+  }
+
+  async function importJson(file) {
+    try {
+      var text = await file.text();
+      var data = JSON.parse(text);
+      var sessions = data && data.sessions ? data.sessions : [];
+      for (var i = 0; i < sessions.length; i++) {
+        var s = sessions[i];
+        if (!s || !s.day || !Array.isArray(s.sets)) continue;
+        var key = sessionKey(s.date || Date.now());
+        await store.set(key, JSON.stringify({ day: s.day, date: s.date || Date.now(), sets: s.sets }));
+      }
+      if (data && data.active && data.active.day) {
+        await store.set('active', JSON.stringify(data.active));
+      }
+      await loadAll();
+      render();
+      toast('Импортировано тренировок: ' + sessions.length);
+    } catch (e) {
+      toast('Не удалось прочитать файл');
+    }
+  }
+
+  // ------------------- События -------------------
+  function onViewClick(e) {
+    var t = e.target.closest ? e.target.closest('[data-action]') : null;
+    if (!t) return;
+    var act = t.getAttribute('data-action');
+
+    if (act === 'start') {
+      startWorkout(t.getAttribute('data-day'));
+    } else if (act === 'rir') {
+      rirSel = parseInt(t.getAttribute('data-rir'), 10) || 0;
+      document.querySelectorAll('.rir-btn').forEach(function (b) {
+        b.classList.toggle('sel', parseInt(b.getAttribute('data-rir'), 10) === rirSel);
+      });
+    } else if (act === 'log') {
+      logSet();
+    } else if (act === 'skip') {
+      skipExercise();
+    } else if (act === 'finish') {
+      finishActive(false).then(render);
+    } else if (act === 'toggle') {
+      var key = t.getAttribute('data-key');
+      state.expanded = (state.expanded === key) ? null : key;
+      render();
+    } else if (act === 'export') {
+      exportJson();
+    } else if (act === 'import') {
+      $('import-file').click();
+    }
+  }
+
+  function bindEvents() {
+    $('view').addEventListener('click', onViewClick);
+    $('tabs').addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('.tab') : null;
+      if (!b) return;
+      state.tab = b.getAttribute('data-tab');
+      render();
+      window.scrollTo(0, 0);
+    });
+    $('import-file').addEventListener('change', function (e) {
+      var f = e.target.files && e.target.files[0];
+      if (f) importJson(f);
+      e.target.value = '';
+    });
+  }
+
+  async function boot() {
+    try {
+      if (tg) {
+        tg.ready();
+        tg.expand();
+        if (!IS_TG) $('mode-badge').hidden = false;
+      } else {
+        $('mode-badge').hidden = false;
+      }
+    } catch (e) {}
+    bindEvents();
+    try { await loadAll(); } catch (e) {}
+    render();
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+})();
