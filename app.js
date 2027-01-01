@@ -978,8 +978,8 @@
     } catch (e) {}
   }
 
-  // Выход из полноэкранного режима (десктоп): кнопка в шапке и Esc
-  var APP_VER = '2027-01-02.1';
+  // Полноэкранный режим: на телефоне — авто; на десктопе — по умолчанию окно, кнопка-переключатель в шапке + Esc из fullscreen
+  var APP_VER = '2027-01-02.2';
   function isDesktopPlatform() {
     var p = '';
     try { p = String((tg && tg.platform) || ''); } catch (e) {}
@@ -990,13 +990,13 @@
       if (tg && typeof tg.exitFullscreen === 'function') tg.exitFullscreen();
     } catch (e) {}
   }
-  // На десктопе: если Telegram сообщает fullscreen — выходим из него; иначе закрываем Mini App (возврат в чат)
-  function desktopExitAction() {
+  // Кнопка-переключатель на десктопе: fullscreen → свернуть; окно → развернуть на весь экран
+  function desktopToggleFullscreen() {
     if (!tg) return;
     var fs = false;
     try { fs = (tg.isFullscreen === true); } catch (e) {}
-    if (fs && typeof tg.exitFullscreen === 'function') { exitFullscreenSafe(); return; }
-    try { if (typeof tg.close === 'function') tg.close(); } catch (e) {}
+    if (fs) exitFullscreenSafe();
+    else requestFullscreenSafe();
   }
   function tgInfo() {
     if (!tg) return 'браузер (вне Telegram)';
@@ -1015,8 +1015,8 @@
     var fs = false;
     try { fs = (tg.isFullscreen === true); } catch (e) {}
     btn.hidden = false;
-    btn.textContent = fs ? '⤡ Свернуть' : '✕ Закрыть';
-    btn.title = fs ? 'Выйти из полноэкранного режима (Esc)' : 'Закрыть приложение и вернуться в чат (Esc)';
+    btn.textContent = fs ? '⤡ Свернуть' : '⛶ Во весь экран';
+    btn.title = fs ? 'Выйти из полноэкранного режима (Esc)' : 'Развернуть на весь экран';
   }
 
   // Отступ под плавающие кнопки Telegram в полноэкранном режиме («✕ Закрыть», меню)
@@ -1045,7 +1045,14 @@
 
   async function boot() {
     try {
-      if (tg) { tg.ready(); tg.expand(); requestFullscreenSafe(); applySafeInsets(); updateFsButton(); }
+      if (tg) {
+        tg.ready();
+        tg.expand();
+        // Авто-полный экран — только на телефоне; на десктопе по умолчанию оконный режим
+        if (!isDesktopPlatform()) requestFullscreenSafe();
+        applySafeInsets();
+        updateFsButton();
+      }
     } catch (e) {}
     try {
       if (tg && typeof tg.onEvent === 'function') {
@@ -1056,15 +1063,17 @@
     } catch (e) {}
     try {
       var fsBtn = $('fs-exit');
-      if (fsBtn) fsBtn.addEventListener('click', function () { desktopExitAction(); });
+      if (fsBtn) fsBtn.addEventListener('click', function () { desktopToggleFullscreen(); });
       document.addEventListener('keydown', function (e) {
-        if ((e.key === 'Escape' || e.key === 'Esc') && tg && isDesktopPlatform()) desktopExitAction();
+        if ((e.key === 'Escape' || e.key === 'Esc') && tg && isDesktopPlatform() && tg.isFullscreen === true) exitFullscreenSafe();
       });
     } catch (e) {}
-    // если полноэкранный режим не включился сразу — пробуем ещё раз при первом касании
+    // если на телефоне полноэкранный режим не включился сразу — пробуем ещё раз при первом касании
     try {
-      document.addEventListener('click', function () { requestFullscreenSafe(); applySafeInsets(); }, { once: true });
-      document.addEventListener('touchend', function () { requestFullscreenSafe(); applySafeInsets(); }, { once: true });
+      if (tg && !isDesktopPlatform()) {
+        document.addEventListener('click', function () { requestFullscreenSafe(); applySafeInsets(); }, { once: true });
+        document.addEventListener('touchend', function () { requestFullscreenSafe(); applySafeInsets(); }, { once: true });
+      }
       setTimeout(applySafeInsets, 400);
       setTimeout(applySafeInsets, 1200);
     } catch (e) {}
