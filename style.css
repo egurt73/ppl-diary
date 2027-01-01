@@ -351,3 +351,16 @@ input:focus { border-color: var(--accent); }
 /* Отступ под верхние элементы Telegram в полноэкранном режиме (задаётся из JS; по умолчанию — вырез экрана) */
 :root { --ui-top: env(safe-area-inset-top, 0px); }
 #topbar { padding-top: calc(12px + var(--ui-top)); }
+
+/* Отступ под верхние элементы Telegram: системная зона + зона кнопок Telegram (переменные ставит telegram-web-app.js) */
+:root { --ui-top: calc(var(--tg-safe-area-inset-top, env(safe-area-inset-top, 0px)) + var(--tg-content-safe-area-inset-top, 0px)); }
+#topbar { padding-top: calc(12px + var(--ui-top)); }
+
+/* История тренировок — визуально отделённый раздел под списком дней */
+.hist-title {
+  margin-top: 28px !important;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  color: var(--text) !important;
+  font-size: 14px !important;
+}
