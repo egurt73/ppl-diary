@@ -222,3 +222,6 @@ input:focus { border-color: var(--accent); }
 
 .section-title { font-size: 13px; color: var(--hint); text-transform: uppercase; letter-spacing: 0.04em; margin: 18px 4px 8px; }
 .hidden { display: none !important; }
+
+.chip-btn { cursor: pointer; font-family: inherit; color: var(--text); font-size: 13px; }
+.chip-btn.sel { border-color: var(--accent); }
