@@ -325,3 +325,9 @@ input:focus { border-color: var(--accent); }
   from { opacity: 0.35; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }
 }
+
+/* Таймлайн в одну строку: сегменты делят ширину пропорционально числу подходов */
+.timeline { flex-wrap: nowrap; gap: 5px; align-items: stretch; overflow: hidden; }
+.tl-seg { flex: 1 1 0; min-width: 0; gap: 2px; padding: 3px 4px; cursor: pointer; }
+.tl-cell { flex: 1 1 0; width: auto; min-width: 2px; }
+.tl-seg.viewed { border-color: var(--seg-color, var(--accent)); box-shadow: 0 0 0 1px var(--seg-color, var(--accent)); }
