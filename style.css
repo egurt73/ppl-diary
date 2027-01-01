@@ -342,3 +342,8 @@ input:focus { border-color: var(--accent); }
   line-height: 1.35;
 }
 .warmup b { color: #93c5fd; }
+
+/* Полноэкранный режим: контент под вырезом/статус-баром не обрезается */
+#topbar { padding-top: calc(12px + env(safe-area-inset-top, 0px)); }
+#view { padding-top: calc(14px + env(safe-area-inset-top, 0px)); }
+#view { padding-top: 14px; }
