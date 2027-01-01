@@ -694,8 +694,7 @@
     var stat = computeStats();
     var html = '';
     if (!state.sessions.length) {
-      return '<div class="card"><h2>Сводка</h2><div class="muted">Пока нет записанных тренировок.</div>' +
-        '<div class="muted" style="margin-top:8px;font-size:11px">Версия ' + APP_VER + ' · ' + tgInfo() + '</div></div>';
+      return '<div class="card"><h2>Сводка</h2><div class="muted">Пока нет записанных тренировок.</div></div>';
     }
     html += '<div class="section-title">Якорные упражнения (★) — лучший вес и прибавка</div><div class="card">';
     ['PUSH', 'PULL', 'LEGS'].forEach(function (day) {
@@ -749,8 +748,7 @@
       ' · тренировок: ' + state.sessions.length + '</div>' +
       '<div class="muted" style="margin-top:4px">' + (HAS_SYNC
         ? 'Данные хранятся на сервере (Google Таблица) и одинаковы на всех устройствах, где приложение открыто под твоим Telegram-аккаунтом.'
-        : 'На хостинге данные не хранятся — только файлы приложения. Записи идут в облако Telegram, привязанное к твоему аккаунту.') + '</div>' +
-      '<div class="muted" style="margin-top:4px;font-size:11px">Версия ' + APP_VER + ' · ' + tgInfo() + '</div></div>';
+        : 'На хостинге данные не хранятся — только файлы приложения. Записи идут в облако Telegram, привязанное к твоему аккаунту.') + '</div></div>';
 
     return html;
   }
