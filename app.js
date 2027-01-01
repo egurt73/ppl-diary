@@ -186,7 +186,8 @@
     sessions: [],
     expanded: null,
     editing: null,
-    confirmDelete: null
+    confirmDelete: null,
+    exportOpen: false
   };
   var DEFAULT_RIR = 1;
   var rirSel = DEFAULT_RIR;
@@ -652,7 +653,21 @@
       '<button class="btn secondary small" data-action="export">Экспорт JSON</button>' +
       '<button class="btn secondary small" data-action="import">Импорт JSON</button>' +
       '<button class="btn secondary small" data-action="reload">🔄 Обновить</button>' +
-      '</div>' +
+      '</div>';
+    if (state.exportOpen) {
+      html += '<div class="export-box">' +
+        '<div class="muted" style="margin:8px 0 6px">Резервная копия — файл <b>' + exportFileName() + '</b> (' +
+        state.sessions.length + ' трен.' + (state.active ? ' + активная' : '') + ').</div>' +
+        '<textarea id="export-text" readonly rows="6">' + esc(buildExportJson()) + '</textarea>' +
+        '<div class="row tight" style="margin-top:8px">' +
+        '<button class="btn small" data-action="export-copy">📋 Скопировать JSON</button>' +
+        '<button class="btn secondary small" data-action="export-download">⬇️ Скачать файл</button>' +
+        '</div>' +
+        '<div class="muted" style="margin-top:8px">Если скачивание не открылось — файл обычно в папке <b>«Загрузки» (Downloads)</b> телефона. ' +
+        'Надёжнее: «Скопировать JSON» → вставить в «Избранное» в Telegram или в заметки. Восстановление — кнопкой «Импорт JSON».</div>' +
+        '</div>';
+    }
+    html += '' +
       '<div class="muted" style="margin-top:8px">Хранилище: ' + storageLine() +
       ' · тренировок: ' + state.sessions.length + '</div>' +
       '<div class="muted" style="margin-top:4px">' + (HAS_SYNC
@@ -673,21 +688,50 @@
   }
 
   // ------------------- Экспорт / импорт -------------------
-  function exportJson() {
+  function buildExportJson() {
     var data = {
       v: 1,
       exportedAt: new Date().toISOString(),
       sessions: state.sessions.map(function (s) { return { day: s.day, date: s.date, sets: s.sets }; }),
       active: state.active
     };
-    var blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
+    return JSON.stringify(data);
+  }
+
+  function exportFileName() {
+    return 'ppl_backup_' + new Date().toISOString().slice(0, 10) + '.json';
+  }
+
+  function downloadExport() {
+    var blob = new Blob([buildExportJson()], { type: 'application/json' });
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = 'ppl_backup_' + new Date().toISOString().slice(0, 10) + '.json';
+    a.download = exportFileName();
     document.body.appendChild(a);
     a.click();
     setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
-    toast('Файл резервной копии сохранён');
+    toast('Скачивание: ' + exportFileName() + ' (обычно папка «Загрузки»)');
+  }
+
+  function copyExport() {
+    var text = buildExportJson();
+    function fallback() {
+      try {
+        var ta = $('export-text');
+        if (ta) { ta.focus(); ta.select(); ta.setSelectionRange(0, 999999); }
+        var ok = document.execCommand('copy');
+        toast(ok ? 'JSON скопирован в буфер обмена' : 'Не удалось скопировать — выдели текст в поле и скопируй вручную');
+      } catch (e) {
+        toast('Не удалось скопировать — выдели текст в поле и скопируй вручную');
+      }
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () {
+        toast('JSON скопирован в буфер обмена');
+      }).catch(fallback);
+    } else {
+      fallback();
+    }
   }
 
   async function importJson(file) {
@@ -773,7 +817,12 @@
       state.confirmDelete = null;
       render();
     } else if (act === 'export') {
-      exportJson();
+      state.exportOpen = !state.exportOpen;
+      render();
+    } else if (act === 'export-copy') {
+      copyExport();
+    } else if (act === 'export-download') {
+      downloadExport();
     } else if (act === 'import') {
       $('import-file').click();
     }
