@@ -246,6 +246,20 @@
     }
     return [{ w: roundToStep(workW * 0.6, 2.5), r: 10 }];
   }
+
+  function warmupBlockHtml(ex, workW) {
+    if (!ex || !ex.warmup) return '';
+    if (!(workW > 0)) {
+      return ex.warmup >= 2
+        ? '🔥 <b>Разминка:</b> введи рабочий вес — рассчитаю 2 подводящих (50%×10 → 75%×6).'
+        : '🔥 <b>Разминка:</b> введи рабочий вес — рассчитаю 1 подводящий (60%×10).';
+    }
+    var wu = warmupHints(ex, workW);
+    if (!wu.length) return '';
+    var wuText = wu.map(function (x) { return '<b>' + fmtNum(x.w) + ' кг × ' + x.r + '</b>'; }).join(' → ');
+    return '🔥 Разминка перед рабочим весом ' + fmtNum(workW) + ' кг: ' + wuText +
+      ' — не в отказ, в дневник не записывается.';
+  }
   function weightHint(day, exIdx) {
     var ex = (PROGRAM[day] || [])[exIdx];
     if (!ex || !ex.anchor) return null;
@@ -469,6 +483,7 @@
 
   var CYCLE = ['PUSH', 'PULL', 'LEGS'];
   var lastExShown = null; // для анимации при смене упражнения
+  var lastRenderEx = null; // упражнение, карточка которого сейчас отрисована (для live-пересчёта разминки)
   function nextDay() {
     if (!state.sessions.length) return 'PUSH';
     var last = state.sessions.slice().sort(function (a, b) { return (b.date || 0) - (a.date || 0); })[0];
@@ -599,19 +614,15 @@
         '). После прибавки снова начни с нижней границы диапазона.</div>';
     }
 
-    if (!editSet && !viewingOther && prevW > 0 && ex.warmup) {
-      var wu = warmupHints(ex, prevW);
-      if (wu.length) {
-        var wuText = wu.map(function (x) { return '<b>' + fmtNum(x.w) + ' кг × ' + x.r + '</b>'; }).join(' → ');
-        html += '<div class="warmup">🔥 Разминка перед рабочим весом ' + fmtNum(prevW) + ' кг: ' + wuText +
-          ' — не в отказ, в дневник не записывается.</div>';
-      }
+    lastRenderEx = ex;
+    if (!editSet && !viewingOther && ex.warmup) {
+      html += '<div class="warmup" id="warmup-box">' + warmupBlockHtml(ex, prevW > 0 ? prevW : 0) + '</div>';
     }
 
     html += '<div class="row tight">' +
       (noW ? '' :
         '<label class="field">Вес, кг' +
-        '<input id="in-w" type="number" inputmode="decimal" step="0.5" min="0" placeholder="вес" value="' + (prevW != null ? fmtNum(prevW).replace(',', '.') : '') + '"></label>') +
+        '<input id="in-w" type="text" inputmode="decimal" autocomplete="off" placeholder="вес" value="' + (prevW != null ? fmtNum(prevW).replace(',', '.') : '') + '"></label>') +
       '<label class="field">Повторы' +
       '<input id="in-r" type="number" inputmode="numeric" step="1" min="1" placeholder="' + esc(String(ex.reps).split(/[–\-+ ]/)[0] || '') + '" value="' + (prevR !== '' ? prevR : '') + '"></label>' +
       '</div>' +
@@ -932,6 +943,15 @@
 
   function bindEvents() {
     $('view').addEventListener('click', onViewClick);
+    // live-пересчёт разминки по мере ввода рабочего веса (до записи подхода)
+    $('view').addEventListener('input', function (e) {
+      var t = e.target;
+      if (!t || t.id !== 'in-w' || !state.active) return;
+      var box = $('warmup-box');
+      if (!box || !lastRenderEx) return;
+      var w = parseFloat(String(t.value || '').replace(',', '.'));
+      box.innerHTML = warmupBlockHtml(lastRenderEx, isFinite(w) ? w : 0);
+    });
     $('tabs').addEventListener('click', function (e) {
       var b = e.target.closest ? e.target.closest('.tab') : null;
       if (!b) return;
