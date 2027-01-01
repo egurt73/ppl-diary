@@ -702,15 +702,37 @@
     return 'ppl_backup_' + new Date().toISOString().slice(0, 10) + '.json';
   }
 
-  function downloadExport() {
-    var blob = new Blob([buildExportJson()], { type: 'application/json' });
+  async function downloadExport() {
+    var text = buildExportJson();
+    var name = exportFileName();
+
+    // Десктоп (Chromium-вебвью, Chrome/Edge): системный диалог «Сохранить как» с выбором папки
+    if (typeof window.showSaveFilePicker === 'function') {
+      try {
+        var handle = await window.showSaveFilePicker({
+          suggestedName: name,
+          types: [{ description: 'JSON (резервная копия дневника)', accept: { 'application/json': ['.json'] } }]
+        });
+        var w = await handle.createWritable();
+        await w.write(text);
+        await w.close();
+        toast('Файл сохранён: ' + (handle.name || name));
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return; // пользователь отменил диалог
+        // API не сработал (например, ограничение вебвью) — откат на обычное скачивание
+      }
+    }
+
+    // Откат: обычное скачивание (на десктопе файл попадёт в «Загрузки»; в Telegram Desktop — в его загрузки)
+    var blob = new Blob([text], { type: 'application/json' });
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = exportFileName();
+    a.download = name;
     document.body.appendChild(a);
     a.click();
     setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
-    toast('Скачивание: ' + exportFileName() + ' (обычно папка «Загрузки»)');
+    toast('Скачивание: ' + name + ' (обычно папка «Загрузки»). Если нужен выбор места — используй Chrome/Edge или «Скопировать JSON»');
   }
 
   function copyExport() {
