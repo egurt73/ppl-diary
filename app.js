@@ -966,9 +966,28 @@
     });
   }
 
+  // Полноэкранный режим (Bot API 8.0+): скрывает верхнюю панель Telegram
+  function requestFullscreenSafe() {
+    if (!tg) return;
+    try {
+      if (tg.isFullscreen === true) return;
+      if (typeof tg.requestFullscreen === 'function') {
+        tg.requestFullscreen();
+      } else if (window.Telegram && window.Telegram.WebView && typeof window.Telegram.WebView.postEvent === 'function') {
+        // локальный telegram-web-app.js старше Bot API 8.0 — отправляем событие напрямую
+        window.Telegram.WebView.postEvent('web_app_request_fullscreen');
+      }
+    } catch (e) {}
+  }
+
   async function boot() {
     try {
-      if (tg) { tg.ready(); tg.expand(); }
+      if (tg) { tg.ready(); tg.expand(); requestFullscreenSafe(); }
+    } catch (e) {}
+    // если полноэкранный режим не включился сразу — пробуем ещё раз при первом касании
+    try {
+      document.addEventListener('click', function () { requestFullscreenSafe(); }, { once: true });
+      document.addEventListener('touchend', function () { requestFullscreenSafe(); }, { once: true });
     } catch (e) {}
     bindEvents();
     try { await loadAll(); } catch (e) {}
