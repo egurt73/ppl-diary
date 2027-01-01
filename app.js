@@ -310,6 +310,7 @@
     if (!PROGRAM[day]) return;
     state.active = { day: day, startedAt: Date.now(), sets: [], skipped: [] };
     state.editing = null;
+    lastExShown = null;
     rirSel = DEFAULT_RIR;
     await saveActive();
     state.tab = 'workout';
@@ -389,6 +390,7 @@
     state.sessions.unshift(rec);
     state.active = null;
     state.editing = null;
+    lastExShown = null;
     await saveActive();
     if (!silent) {
       var t = totals(sets);
@@ -453,6 +455,7 @@
   }
 
   var CYCLE = ['PUSH', 'PULL', 'LEGS'];
+  var lastExShown = null; // для анимации при смене упражнения
   function nextDay() {
     if (!state.sessions.length) return 'PUSH';
     var last = state.sessions.slice().sort(function (a, b) { return (b.date || 0) - (a.date || 0); })[0];
@@ -490,14 +493,32 @@
     var list = PROGRAM[a.day] || [];
     var total = totalSetsForActive(a);
     var done = a.sets.length;
-    var pct = total > 0 ? Math.min(100, Math.round(done / total * 100)) : 0;
     var exIdx = currentEx(a);
+    var palette = ['#3b82f6', '#22c55e', '#f59e0b', '#a855f7', '#ec4899', '#14b8a6', '#f97316', '#84cc16'];
+
+    // Таймлайн: сегмент на упражнение (своя группа клеток-подходов, свой цвет, зазор между группами)
+    var tl = '<div class="timeline">';
+    list.forEach(function (e, i) {
+      var cnt = exCount(a, i);
+      var isSkipped = a.skipped.indexOf(i) >= 0;
+      var col = palette[i % palette.length];
+      tl += '<div class="tl-seg' + (isSkipped ? ' skipped' : '') + '" style="--seg-color:' + col + '">';
+      for (var s = 0; s < e.sets; s++) {
+        var cls = 'tl-cell';
+        if (s < cnt) cls += ' done';
+        else if (i === exIdx && s === cnt) cls += ' cur';
+        tl += '<span class="' + cls + '"></span>';
+      }
+      tl += '</div>';
+    });
+    tl += '</div>';
 
     var html = '<div class="card">' +
       '<div class="ex-head"><span class="ex-name">' + a.day + ' · тренировка</span>' +
       '<span class="ex-meta">' + dateTime(a.startedAt || Date.now()) + '</span></div>' +
-      '<div class="progress"><div style="width:' + pct + '%"></div></div>' +
-      '<div class="muted">Подходов выполнено: ' + done + ' из ' + total + '</div>' +
+      tl +
+      '<div class="muted">Подходов выполнено: ' + done + ' из ' + total +
+      ' · упражнение ' + (exIdx >= 0 ? (exIdx + 1) : list.length) + ' из ' + list.length + '</div>' +
       '</div>';
 
     if (exIdx < 0) {
@@ -519,9 +540,12 @@
     rirSel = editSet ? editSet.rir : defaultRirFor(ex);
     var hint = weightHint(a.day, exIdx);
 
-    html += '<div class="card" id="ex-card">' +
-      '<div class="ex-head"><span class="ex-name">' + esc(ex.name) + '</span>' +
-      '<span class="ex-meta">' + (exIdx + 1) + '/' + list.length + '</span></div>' +
+    var exColor = palette[exIdx % palette.length];
+    var exEnter = (lastExShown !== exIdx);
+    lastExShown = exIdx;
+    html += '<div class="card ex-card' + (exEnter ? ' ex-enter' : '') + '" id="ex-card" style="--ex-color:' + exColor + '">' +
+      '<div class="ex-head"><span class="ex-name" style="color:' + exColor + '">' + esc(ex.name) + '</span>' +
+      '<span class="ex-col">' + (exIdx + 1) + '/' + list.length + '</span></div>' +
       '<div class="muted">Цель: ' + ex.sets + '×' + esc(ex.reps) + (noW ? ' · без веса' : '') + '</div>' +
       '<div class="dots">';
     for (var i = 0; i < ex.sets; i++) {
