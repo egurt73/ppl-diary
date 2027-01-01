@@ -185,7 +185,8 @@
     active: null,
     sessions: [],
     expanded: null,
-    editing: null
+    editing: null,
+    confirmDelete: null
   };
   var DEFAULT_RIR = 1;
   var rirSel = DEFAULT_RIR;
@@ -574,10 +575,13 @@
     state.sessions.forEach(function (s) {
       var t = totals(s.sets || []);
       var open = state.expanded === s.key;
+      var confirmDel = state.confirmDelete === s.key;
       html += '<div class="list-item" data-action="toggle" data-key="' + esc(s.key) + '">' +
         '<div><div class="ex-name">' + s.day + '</div>' +
         '<div class="muted">' + dateTime(s.date) + ' · ' + t.n + ' подходов · ' + Math.round(t.tonnage) + ' кг</div></div>' +
-        '<span class="muted">' + (open ? '▲' : '▼') + '</span></div>';
+        '<div class="hist-right"><span class="muted">' + (open ? '▲' : '▼') + '</span>' +
+        '<button class="del-btn' + (confirmDel ? ' confirm' : '') + '" data-action="delete-session" data-key="' + esc(s.key) + '">' +
+        (confirmDel ? '🗑 Точно?' : '🗑') + '</button></div></div>';
       if (open) {
         var groups = [];
         (s.sets || []).forEach(function (st) {
@@ -656,6 +660,16 @@
         : 'На хостинге данные не хранятся — только файлы приложения. Записи идут в облако Telegram, привязанное к твоему аккаунту.') + '</div></div>';
 
     return html;
+  }
+
+  async function deleteSession(key) {
+    state.sessions = state.sessions.filter(function (s) { return s.key !== key; });
+    state.expanded = null;
+    state.confirmDelete = null;
+    await store.del(key);
+    pushSoon();
+    render();
+    toast('Тренировка удалена');
   }
 
   // ------------------- Экспорт / импорт -------------------
@@ -744,9 +758,19 @@
       } else {
         loadAll().then(function () { render(); toast('Данные перезагружены из хранилища'); });
       }
+    } else if (act === 'delete-session') {
+      var dkey = t.getAttribute('data-key');
+      if (state.confirmDelete === dkey) {
+        deleteSession(dkey);
+      } else {
+        state.confirmDelete = dkey;
+        render();
+        toast('Нажми 🗑 ещё раз, чтобы удалить тренировку');
+      }
     } else if (act === 'toggle') {
       var key = t.getAttribute('data-key');
       state.expanded = (state.expanded === key) ? null : key;
+      state.confirmDelete = null;
       render();
     } else if (act === 'export') {
       exportJson();
