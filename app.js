@@ -39,6 +39,12 @@
   var HAS_CLOUD = false;
   try { HAS_CLOUD = !!(tg && tg.CloudStorage && typeof tg.CloudStorage.getItem === 'function'); } catch (e) { HAS_CLOUD = false; }
 
+  // Сервер синхронизации (Google Apps Script + Google Таблица). Пусто = синхронизация выключена.
+  var SYNC_URL = ''; // ВСТАВЬ_URL_СЕРВЕРА
+  var HAS_SYNC = false;
+  try { HAS_SYNC = !!(SYNC_URL && tg && tg.initData); } catch (e) { HAS_SYNC = false; }
+  var syncState = { status: HAS_SYNC ? 'idle' : 'off', lastOk: null };
+
   // ------------------- Хранилище -------------------
   var store = {
     get: function (k) {
@@ -87,6 +93,91 @@
       return Promise.resolve(out);
     }
   };
+
+  // ------------------- Синхронизация с сервером -------------------
+
+  function syncPull() {
+    if (!HAS_SYNC) return Promise.resolve(false);
+    var url = SYNC_URL + '?action=pull&initData=' + encodeURIComponent(tg.initData) + '&t=' + Date.now();
+    return fetch(url, { method: 'GET' })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (!j || !j.ok) throw new Error('pull failed');
+        var map = j.data || {};
+        var sessions = [];
+        Object.keys(map).forEach(function (k) {
+          if (k === 'active') return;
+          try { var s = JSON.parse(map[k]); s.key = k; sessions.push(s); } catch (e) {}
+        });
+        sessions.sort(function (a, b) { return a.key < b.key ? 1 : -1; });
+        state.sessions = sessions;
+        var act = null;
+        if (map.active) { try { act = JSON.parse(map.active); } catch (e) {} }
+        state.active = act || null;
+        state.editing = null;
+        syncState.status = 'ok';
+        syncState.lastOk = Date.now();
+        return cacheSnapshot().then(function () { return true; });
+      })
+      .catch(function () { syncState.status = 'error'; return false; });
+  }
+
+  // Кладём серверный снимок в локальный/телеграм-кэш, чтобы работало офлайн (без вызова push)
+  async function cacheSnapshot() {
+    for (var i = 0; i < state.sessions.length; i++) {
+      var s = state.sessions[i];
+      await store.set(s.key, JSON.stringify({ day: s.day, date: s.date, sets: s.sets || [] }));
+    }
+    if (state.active) await store.set('active', JSON.stringify(state.active));
+    else await store.del('active');
+  }
+
+  var pushTimer = null;
+  function pushSoon() {
+    if (!HAS_SYNC) return;
+    if (pushTimer) clearTimeout(pushTimer);
+    pushTimer = setTimeout(function () {
+      pushTimer = null;
+      var payload = {
+        action: 'push',
+        initData: tg.initData,
+        data: {
+          sessions: state.sessions.map(function (s) {
+            return { key: s.key, day: s.day, date: s.date, sets: s.sets || [] };
+          }),
+          active: state.active || null
+        }
+      };
+      fetch(SYNC_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload)
+      })
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          if (j && j.ok) { syncState.status = 'ok'; syncState.lastOk = Date.now(); }
+          else syncState.status = 'error';
+          updateBadge();
+        })
+        .catch(function () { syncState.status = 'error'; updateBadge(); });
+    }, 400);
+  }
+
+  function updateBadge() {
+    var b = $('mode-badge');
+    if (!b) return;
+    b.hidden = false;
+    if (HAS_SYNC) {
+      b.textContent = syncState.status === 'error' ? '☁️ сервер ⚠️' : '☁️ сервер';
+      b.title = 'Данные синхронизируются с сервером (Google Таблица)';
+    } else if (HAS_CLOUD) {
+      b.textContent = '☁️ Telegram';
+      b.title = 'Данные сохраняются в Telegram CloudStorage';
+    } else {
+      b.textContent = '💾 локально';
+      b.title = 'Сервер и CloudStorage недоступны — данные только в этом браузере';
+    }
+  }
 
   // ------------------- Состояние -------------------
   var state = {
@@ -203,8 +294,9 @@
   }
 
   async function saveActive() {
-    if (state.active) return await store.set('active', JSON.stringify(state.active));
-    return await store.del('active');
+    var ok = state.active ? await store.set('active', JSON.stringify(state.active)) : await store.del('active');
+    pushSoon();
+    return ok;
   }
 
   function setLabel(ex, s) {
@@ -351,6 +443,7 @@
     document.querySelectorAll('.tab').forEach(function (b) {
       b.classList.toggle('active', b.getAttribute('data-tab') === state.tab);
     });
+    updateBadge();
     var view = $('view');
     if (state.tab === 'workout') view.innerHTML = renderWorkout();
     else if (state.tab === 'history') view.innerHTML = renderHistory();
@@ -507,6 +600,15 @@
     return html;
   }
 
+  function storageLine() {
+    if (HAS_SYNC) {
+      if (syncState.status === 'error') return '☁️ Сервер синхронизации (⚠️ последняя отправка не удалась)';
+      if (syncState.lastOk) return '☁️ Сервер синхронизации (Google Таблица) · обновлено ' + dateTime(syncState.lastOk);
+      return '☁️ Сервер синхронизации (Google Таблица)';
+    }
+    return HAS_CLOUD ? '☁️ Telegram CloudStorage' : '💾 локально в этом браузере';
+  }
+
   function renderStats() {
     var stat = computeStats();
     var html = '';
@@ -547,9 +649,11 @@
       '<button class="btn secondary small" data-action="import">Импорт JSON</button>' +
       '<button class="btn secondary small" data-action="reload">🔄 Обновить</button>' +
       '</div>' +
-      '<div class="muted" style="margin-top:8px">Хранилище: ' + (HAS_CLOUD ? '☁️ Telegram CloudStorage' : '💾 локально в этом браузере') +
+      '<div class="muted" style="margin-top:8px">Хранилище: ' + storageLine() +
       ' · тренировок: ' + state.sessions.length + '</div>' +
-      '<div class="muted" style="margin-top:4px">На хостинге данные не хранятся — только файлы приложения. Записи идут в облако Telegram, привязанное к твоему аккаунту.</div></div>';
+      '<div class="muted" style="margin-top:4px">' + (HAS_SYNC
+        ? 'Данные хранятся на сервере (Google Таблица) и одинаковы на всех устройствах, где приложение открыто под твоим Telegram-аккаунтом.'
+        : 'На хостинге данные не хранятся — только файлы приложения. Записи идут в облако Telegram, привязанное к твоему аккаунту.') + '</div></div>';
 
     return html;
   }
@@ -629,7 +733,17 @@
         saveActive().then(function () { render(); toast('Подход удалён'); });
       }
     } else if (act === 'reload') {
-      loadAll().then(function () { render(); toast('Данные перезагружены из хранилища'); });
+      if (HAS_SYNC) {
+        syncPull().then(function (ok) {
+          if (ok) return true;
+          return loadAll().then(function () { return false; });
+        }).then(function (ok) {
+          render();
+          toast(ok ? 'Данные получены с сервера' : 'Сервер недоступен — данные из кэша');
+        });
+      } else {
+        loadAll().then(function () { render(); toast('Данные перезагружены из хранилища'); });
+      }
     } else if (act === 'toggle') {
       var key = t.getAttribute('data-key');
       state.expanded = (state.expanded === key) ? null : key;
@@ -661,12 +775,11 @@
     try {
       if (tg) { tg.ready(); tg.expand(); }
     } catch (e) {}
-    var badge = $('mode-badge');
-    badge.hidden = false;
-    badge.textContent = HAS_CLOUD ? '☁️ Telegram' : '💾 локально';
-    badge.title = HAS_CLOUD ? 'Данные сохраняются в Telegram CloudStorage' : 'CloudStorage недоступен — данные только в этом браузере';
     bindEvents();
     try { await loadAll(); } catch (e) {}
+    if (HAS_SYNC) {
+      try { await syncPull(); } catch (e) {}
+    }
     render();
   }
 
