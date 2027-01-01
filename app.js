@@ -642,10 +642,13 @@
   }
 
   function renderHistory() {
+    var html = '<div class="section-title hist-title">История тренировок' +
+      (state.sessions.length ? ' (' + state.sessions.length + ')' : '') + '</div>';
     if (!state.sessions.length) {
-      return '<div class="card"><h2>История пуста</h2><div class="muted">Начни тренировку во вкладке «Тренировка».</div></div>';
+      html += '<div class="card"><div class="muted">Тренировок пока нет. Выбери день выше и нажми «Начать».</div></div>';
+      return html;
     }
-    var html = '<div class="section-title">Тренировки (' + state.sessions.length + ')</div><div class="card">';
+    html += '<div class="card">';
     state.sessions.forEach(function (s) {
       var t = totals(s.sets || []);
       var open = state.expanded === s.key;
@@ -974,22 +977,27 @@
   }
 
   // Отступ под плавающие кнопки Telegram в полноэкранном режиме («✕ Закрыть», меню)
+  function insetTopOf(obj) {
+    if (obj === null || obj === undefined) return null;
+    if (typeof obj === 'number') return obj;
+    if (typeof obj.top === 'number') return obj.top;
+    return null;
+  }
   function applySafeInsets() {
     var root = document.documentElement;
-    var top = 0;
+    var top = 0, got = false;
     try {
       if (tg) {
-        var hasNums = (typeof tg.safeAreaInsetTop === 'number' || typeof tg.contentSafeAreaInsetTop === 'number');
-        if (hasNums) {
-          top = (Number(tg.safeAreaInsetTop) || 0) + (Number(tg.contentSafeAreaInsetTop) || 0);
-        } else if (parseFloat(tg.version) >= 8.0) {
-          // старый скрипт не знает полей безопасной зоны, но клиент 8.0+ в fullscreen рисует кнопки поверх (~56 px)
-          top = 56;
-        }
+        var a = insetTopOf(tg.safeAreaInset);
+        if (a == null) a = insetTopOf(tg.safeAreaInsetTop);
+        var b = insetTopOf(tg.contentSafeAreaInset);
+        if (b == null) b = insetTopOf(tg.contentSafeAreaInsetTop);
+        if (a != null || b != null) { top = (a || 0) + (b || 0); got = true; }
+        else if (parseFloat(tg.version) >= 8.0) { top = 56; got = true; }
       }
     } catch (e) {}
-    if (top > 0) root.style.setProperty('--ui-top', top + 'px');
-    else root.style.removeProperty('--ui-top');
+    if (got && top > 0) root.style.setProperty('--ui-top', top + 'px');
+    else root.style.removeProperty('--ui-top'); // тогда работает CSS-значение по умолчанию из --tg-* переменных
   }
 
   async function boot() {
