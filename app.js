@@ -190,7 +190,9 @@
     confirmDelete: null,
     exportOpen: false,
     viewEx: null,
-    trash: []
+    trash: [],
+    trashOpen: false,
+    confirmPurge: null
   };
   var DEFAULT_RIR = 1;
   var rirSel = DEFAULT_RIR;
@@ -734,18 +736,26 @@
   function renderTrash() {
     var trash = state.trash || [];
     if (!trash.length) return '';
-    var html = '<div class="section-title hist-title">Корзина (' + trash.length + ')</div><div class="card">';
+    var open = !!state.trashOpen;
+    var html = '<div class="trash-zone">' +
+      '<button class="trash-head" data-action="trash-toggle">🗑 Корзина (' + trash.length + ') ' + (open ? '▲' : '▼') + '</button>';
+    if (!open) return html + '</div>';
+    html += '<div class="trash-body">' +
+      '<div class="trash-note">Удалённые тренировки. В историю и сводку не входят. Вернуть — кнопкой «↩ Восстановить».</div>';
     trash.forEach(function (tr, i) {
       var tt = totals(tr.sets || []);
-      html += '<div class="list-item trashed">' +
-        '<div><div class="ex-name">' + tr.day + '</div>' +
-        '<div class="muted">' + dateTime(tr.date) + ' · ' + tt.n + ' подходов · ' + Math.round(tt.tonnage) + ' кг</div></div>' +
+      var confirmP = state.confirmPurge === i;
+      html += '<div class="trash-item">' +
+        '<div><div class="trash-name">' + tr.day + ' · ' + dateTime(tr.date) + '</div>' +
+        '<div class="trash-meta">' + tt.n + ' подходов · ' + Math.round(tt.tonnage) + ' кг</div></div>' +
         '<div class="hist-right">' +
-        '<button class="del-btn" data-action="trash-restore" data-idx="' + i + '">↩ Восстановить</button>' +
-        '<button class="del-btn" data-action="trash-purge" data-idx="' + i + '">✕</button>' +
+        '<button class="trash-restore" data-action="trash-restore" data-idx="' + i + '">↩ Восстановить</button>' +
+        '<button class="trash-purge' + (confirmP ? ' confirm' : '') + '" data-action="trash-purge" data-idx="' + i + '">' + (confirmP ? 'Точно?' : '✕') + '</button>' +
         '</div></div>';
     });
-    html += '<div class="row tight" style="margin-top:8px"><button class="btn secondary small" data-action="trash-clear">Очистить корзину</button></div></div>';
+    var confirmAll = state.confirmPurge === 'all';
+    html += '<div style="margin-top:10px"><button class="trash-clear' + (confirmAll ? ' confirm' : '') + '" data-action="trash-clear">' +
+      (confirmAll ? 'Точно очистить корзину?' : 'Очистить корзину') + '</button></div></div></div>';
     return html;
   }
 
@@ -851,6 +861,8 @@
     state.sessions.push(rec);
     state.sessions.sort(function (a, b) { return (b.date || 0) - (a.date || 0); });
     state.trash.splice(idx, 1);
+    state.confirmPurge = null;
+    if (!state.trash.length) state.trashOpen = false;
     await saveTrash();
     pushSoon();
     render();
@@ -861,6 +873,8 @@
     if (!state.trash) return;
     if (idx == null) { state.trash = []; toast('Корзина очищена'); }
     else { state.trash.splice(idx, 1); toast('Удалено навсегда'); }
+    state.confirmPurge = null;
+    if (!state.trash.length) state.trashOpen = false;
     await saveTrash();
     render();
   }
@@ -1022,12 +1036,19 @@
         render();
         toast('Нажми 🗑 ещё раз, чтобы удалить тренировку (она попадёт в корзину)');
       }
+    } else if (act === 'trash-toggle') {
+      state.trashOpen = !state.trashOpen;
+      state.confirmPurge = null;
+      render();
     } else if (act === 'trash-restore') {
       restoreFromTrash(parseInt(t.getAttribute('data-idx'), 10));
     } else if (act === 'trash-purge') {
-      purgeTrash(parseInt(t.getAttribute('data-idx'), 10));
+      var pi = parseInt(t.getAttribute('data-idx'), 10);
+      if (state.confirmPurge === pi) purgeTrash(pi);
+      else { state.confirmPurge = pi; render(); toast('Нажми ещё раз, чтобы удалить навсегда'); }
     } else if (act === 'trash-clear') {
-      purgeTrash(null);
+      if (state.confirmPurge === 'all') purgeTrash(null);
+      else { state.confirmPurge = 'all'; render(); toast('Нажми ещё раз, чтобы очистить корзину'); }
     } else if (act === 'toggle') {
       var key = t.getAttribute('data-key');
       state.expanded = (state.expanded === key) ? null : key;
