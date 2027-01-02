@@ -6,10 +6,10 @@
   var PROGRAM = {
     PUSH: [
       { name: 'Жим в тренажёре', sets: 4, reps: '6–10', anchor: true, warmup: 2 },
-      { name: 'Жим гантелей наклонная 30°', sets: 3, reps: '8–10', anchor: true, warmup: 2 },
+      { name: 'Жим гантелей наклонная 30°', sets: 3, reps: '8–10', anchor: true, warmup: 2, perDumbbell: true },
       { name: 'Pec-Deck / кроссовер', sets: 3, reps: '12–15', warmup: 1 },
-      { name: 'Жим гантелей сидя с упором спины (80–85°)', sets: 3, reps: '8–10', anchor: true, warmup: 2 },
-      { name: 'Махи гантелями в стороны', sets: 3, reps: '12–15', warmup: 1 },
+      { name: 'Жим гантелей сидя с упором спины (80–85°)', sets: 3, reps: '8–10', anchor: true, warmup: 2, perDumbbell: true },
+      { name: 'Махи гантелями в стороны', sets: 3, reps: '12–15', warmup: 1, perDumbbell: true },
       { name: 'Разгибания на трицепс канатом', sets: 3, reps: '10–12', warmup: 1 },
       { name: 'Французский жим лёжа (EZ/гантели)', sets: 3, reps: '8–10', warmup: 1 },
       { name: 'Скручивания на пресс', sets: 3, reps: '15–20', noWeight: true, warmup: 0 }
@@ -22,7 +22,7 @@
       { name: 'Тяга верхнего блока прямыми руками — ДОБИВКА', sets: 2, reps: '12–15', warmup: 1 },
       { name: 'Обратные разведения в Pec-Deck (задняя дельта)', sets: 3, reps: '12–15 (с фев: 4)', warmup: 1 },
       { name: 'Подъём штанги на бицепс', sets: 3, reps: '8–10', anchor: true, warmup: 1 },
-      { name: 'Молотки', sets: 3, reps: '10–12', warmup: 1 },
+      { name: 'Молотки', sets: 3, reps: '10–12', warmup: 1, perDumbbell: true },
       { name: 'Скручивания на пресс', sets: 2, reps: '15–20', noWeight: true, warmup: 0 }
     ],
     LEGS: [
@@ -30,7 +30,7 @@
       { name: 'Приседания в «Колодце» (приседания с поясом)', sets: 3, reps: '8–12', warmup: 2 },
       { name: 'Разгибания ног сидя', sets: 3, reps: '12–15', anchor: true, warmup: 1 },
       { name: 'Сгибания ног лёжа/сидя', sets: 4, reps: '10–12', anchor: true, warmup: 1 },
-      { name: 'Румынская тяга с гантелями', sets: 3, reps: '10–12', anchor: true, warmup: 2 },
+      { name: 'Румынская тяга с гантелями', sets: 3, reps: '10–12', anchor: true, warmup: 2, perDumbbell: true },
       { name: 'Разведение + сведение ног (суперсет)', sets: 3, reps: '15+15', warmup: 1 },
       { name: 'Подъёмы на носки стоя/сидя', sets: 4, reps: '15–20', warmup: 1 }
     ]
@@ -189,7 +189,8 @@
     editing: null,
     confirmDelete: null,
     exportOpen: false,
-    viewEx: null
+    viewEx: null,
+    trash: []
   };
   var DEFAULT_RIR = 1;
   var rirSel = DEFAULT_RIR;
@@ -216,9 +217,22 @@
     clearTimeout(toast._t);
     toast._t = setTimeout(function () { el.classList.remove('show'); }, 2200);
   }
+  function exMult(ex) { return (ex && ex.perDumbbell) ? 2 : 1; }
+  function factorByName(name) {
+    for (var d in PROGRAM) {
+      var list = PROGRAM[d] || [];
+      for (var i = 0; i < list.length; i++) {
+        if (list[i].name === name) return exMult(list[i]);
+      }
+    }
+    return 1;
+  }
   function totals(sets) {
     var tonnage = 0;
-    sets.forEach(function (s) { tonnage += (Number(s.w) || 0) * (Number(s.r) || 0); });
+    sets.forEach(function (s) {
+      var m = Number(s.mult) || factorByName(s.name) || 1;
+      tonnage += (Number(s.w) || 0) * (Number(s.r) || 0) * m;
+    });
     return { n: sets.length, tonnage: tonnage };
   }
 
@@ -257,7 +271,7 @@
     var wu = warmupHints(ex, workW);
     if (!wu.length) return '';
     var wuText = wu.map(function (x) { return '<b>' + fmtNum(x.w) + ' кг × ' + x.r + '</b>'; }).join(' → ');
-    return '🔥 Разминка перед рабочим весом ' + fmtNum(workW) + ' кг: ' + wuText +
+    return '🔥 Разминка перед рабочим весом ' + fmtNum(workW) + ' кг' + (ex.perDumbbell ? ' (1-й гантели)' : '') + ': ' + wuText +
       ' — не в отказ, в дневник не записывается.';
   }
   function weightHint(day, exIdx) {
@@ -347,7 +361,9 @@
     render();
   }
 
+  var logBusy = false;
   async function logSet() {
+    if (logBusy) return; // защита от двойного нажатия/двойной отправки
     if (!state.active) return;
     var a = state.active;
     var editing = (state.editing != null && a.sets[state.editing]) ? state.editing : null;
@@ -362,29 +378,35 @@
     if (!noW) {
       var wEl = $('in-w');
       w = parseFloat(String((wEl && wEl.value) || '').replace(',', '.'));
-      if (!(w > 0 && w <= 2000)) { toast('Введи вес, кг'); return; }
+      if (!(w > 0 && w <= 2000)) { toast(ex.perDumbbell ? 'Введи вес 1-й гантели, кг' : 'Введи вес, кг'); return; }
     }
     if (!(r >= 1 && r <= 200)) { toast('Введи повторы'); return; }
     var rir = rirSel;
 
-    if (editing != null) {
-      var s = a.sets[editing];
-      s.w = w; s.r = r; s.rir = rir;
-      state.editing = null;
-      var okSaved = await saveActive();
-      render();
-      toast((okSaved ? '✓ Исправлено: ' : '⚠️ Не сохранилось в облако: ') + setLabel(ex, s));
-      return;
-    }
+    logBusy = true;
+    try {
+      if (editing != null) {
+        var s = a.sets[editing];
+        s.w = w; s.r = r; s.rir = rir;
+        state.editing = null;
+        render(); // окно обновляем сразу, не дожидаясь сохранения
+        var okSaved = await saveActive();
+        toast((okSaved ? '✓ Исправлено: ' : '⚠️ Не сохранилось в облако: ') + setLabel(ex, s));
+        return;
+      }
 
-    a.sets.push({ ex: exIdx, w: w, r: r, rir: rir });
-    var saved = await saveActive();
-    state.viewEx = null;
-    render();
-    if (currentEx(a) === -1) {
-      toast('Все подходы записаны — проверь и нажми «Завершить тренировку»');
-    } else {
-      toast((saved ? '✓ ' : '⚠️ Нет связи с облаком · ') + setLabel(ex, a.sets[a.sets.length - 1]));
+      a.sets.push({ ex: exIdx, w: w, r: r, rir: rir });
+      state.viewEx = null;
+      var allDone = (currentEx(a) === -1);
+      render(); // мгновенное обновление UI
+      var saved = await saveActive();
+      if (allDone) {
+        toast('Все подходы записаны — проверь и нажми «Завершить тренировку»');
+      } else {
+        toast((saved ? '✓ ' : '⚠️ Нет связи с облаком · ') + setLabel(ex, a.sets[a.sets.length - 1]));
+      }
+    } finally {
+      logBusy = false;
     }
   }
 
@@ -394,34 +416,51 @@
     if (exIdx < 0) return;
     if (state.active.skipped.indexOf(exIdx) < 0) state.active.skipped.push(exIdx);
     state.viewEx = null;
-    await saveActive();
     render();
+    await saveActive();
+  }
+
+  var finishBusy = false;
+  function uniqueKey(base) {
+    var key = base, n = 1;
+    while (state.sessions.some(function (s) { return s.key === key; })) {
+      key = base + '_' + (++n);
+    }
+    return key;
   }
 
   async function finishActive(silent) {
+    if (finishBusy) return; // защита от повторного завершения (двойной тап / сбои сети)
     var a = state.active;
     if (!a) return;
-    var list = PROGRAM[a.day] || [];
-    var sets = a.sets.map(function (s) {
-      return {
-        name: list[s.ex] ? list[s.ex].name : ('Упражнение ' + (s.ex + 1)),
-        w: s.w, r: s.r, rir: s.rir
-      };
-    });
-    var ts = a.startedAt || Date.now();
-    var rec = { day: a.day, date: ts, sets: sets };
-    var key = sessionKey(ts);
-    var savedOk = await store.set(key, JSON.stringify(rec));
-    rec.key = key;
-    state.sessions.unshift(rec);
-    state.active = null;
-    state.editing = null;
-    state.viewEx = null;
-    lastExShown = null;
-    await saveActive();
-    if (!silent) {
-      var t = totals(sets);
-      toast((savedOk ? 'Тренировка сохранена: ' : '⚠️ Не сохранилось в облако: ') + t.n + ' подходов, ' + Math.round(t.tonnage) + ' кг');
+    finishBusy = true;
+    try {
+      var list = PROGRAM[a.day] || [];
+      var sets = a.sets.map(function (s) {
+        var exo = list[s.ex];
+        return {
+          name: exo ? exo.name : ('Упражнение ' + (s.ex + 1)),
+          w: s.w, r: s.r, rir: s.rir,
+          mult: exMult(exo)
+        };
+      });
+      var ts = a.startedAt || Date.now();
+      var rec = { day: a.day, date: ts, sets: sets };
+      var key = uniqueKey(sessionKey(ts)); // уникальный ключ — не перезаписывает/не дублирует чужую запись
+      var savedOk = await store.set(key, JSON.stringify(rec));
+      rec.key = key;
+      state.sessions.unshift(rec);
+      state.active = null;
+      state.editing = null;
+      state.viewEx = null;
+      lastExShown = null;
+      await saveActive();
+      if (!silent) {
+        var t = totals(sets);
+        toast((savedOk ? 'Тренировка сохранена: ' : '⚠️ Не сохранилось в облако: ') + t.n + ' подходов, ' + Math.round(t.tonnage) + ' кг');
+      }
+    } finally {
+      finishBusy = false;
     }
   }
 
@@ -449,6 +488,14 @@
       } catch (e) {}
     }
     state.sessions = list;
+
+    // Корзина удалённых тренировок
+    var trashRaw = await store.get('trash');
+    var trash = [];
+    if (trashRaw) {
+      try { trash = JSON.parse(trashRaw) || []; } catch (e) { trash = []; }
+    }
+    state.trash = Array.isArray(trash) ? trash : [];
   }
 
   // ------------------- Сводка -------------------
@@ -572,7 +619,7 @@
     html += '<div class="card ex-card' + (exEnter ? ' ex-enter' : '') + '" id="ex-card" style="--ex-color:' + exColor + '">' +
       '<div class="ex-head"><span class="ex-name" style="color:' + exColor + '">' + esc(ex.name) + '</span>' +
       '<span class="ex-col">' + (showIdx + 1) + '/' + list.length + '</span></div>' +
-      '<div class="muted">Цель: ' + ex.sets + '×' + esc(ex.reps) + (noW ? ' · без веса' : '') + '</div>' +
+      '<div class="muted">Цель: ' + ex.sets + '×' + esc(ex.reps) + (noW ? ' · без веса' : '') + (ex.perDumbbell ? ' · вес 1-й гантели (в тоннаже ×2)' : '') + '</div>' +
       '<div class="dots">';
     for (var i = 0; i < ex.sets; i++) {
       html += '<span class="dot' + (i < exSets.length ? ' done' : '') + '"></span>';
@@ -608,13 +655,14 @@
     }
 
     lastRenderEx = ex;
-    if (!editSet && !viewingOther && ex.warmup) {
+    // Разминка показывается только перед ПЕРВЫМ подходом упражнения (пока не записан ни один подход)
+    if (!editSet && !viewingOther && ex.warmup && exSets.length === 0) {
       html += '<div class="warmup" id="warmup-box">' + warmupBlockHtml(ex, prevW > 0 ? prevW : 0) + '</div>';
     }
 
     html += '<div class="row tight">' +
       (noW ? '' :
-        '<label class="field">Вес, кг' +
+        '<label class="field">' + (ex.perDumbbell ? 'Вес 1-й гантели, кг' : 'Вес, кг') +
         '<input id="in-w" type="text" inputmode="decimal" autocomplete="off" placeholder="вес" value="' + (prevW != null ? fmtNum(prevW).replace(',', '.') : '') + '"></label>') +
       '<label class="field">Повторы' +
       '<input id="in-r" type="number" inputmode="numeric" step="1" min="1" placeholder="' + esc(String(ex.reps).split(/[–\-+ ]/)[0] || '') + '" value="' + (prevR !== '' ? prevR : '') + '"></label>' +
@@ -646,6 +694,7 @@
       (state.sessions.length ? ' (' + state.sessions.length + ')' : '') + '</div>';
     if (!state.sessions.length) {
       html += '<div class="card"><div class="muted">Тренировок пока нет. Выбери день выше и нажми «Начать».</div></div>';
+      html += renderTrash();
       return html;
     }
     html += '<div class="card">';
@@ -678,6 +727,25 @@
       }
     });
     html += '</div>';
+    html += renderTrash();
+    return html;
+  }
+
+  function renderTrash() {
+    var trash = state.trash || [];
+    if (!trash.length) return '';
+    var html = '<div class="section-title hist-title">Корзина (' + trash.length + ')</div><div class="card">';
+    trash.forEach(function (tr, i) {
+      var tt = totals(tr.sets || []);
+      html += '<div class="list-item trashed">' +
+        '<div><div class="ex-name">' + tr.day + '</div>' +
+        '<div class="muted">' + dateTime(tr.date) + ' · ' + tt.n + ' подходов · ' + Math.round(tt.tonnage) + ' кг</div></div>' +
+        '<div class="hist-right">' +
+        '<button class="del-btn" data-action="trash-restore" data-idx="' + i + '">↩ Восстановить</button>' +
+        '<button class="del-btn" data-action="trash-purge" data-idx="' + i + '">✕</button>' +
+        '</div></div>';
+    });
+    html += '<div class="row tight" style="margin-top:8px"><button class="btn secondary small" data-action="trash-clear">Очистить корзину</button></div></div>';
     return html;
   }
 
@@ -753,14 +821,48 @@
     return html;
   }
 
+  async function saveTrash() {
+    try { await store.set('trash', JSON.stringify(state.trash || [])); } catch (e) {}
+  }
+
   async function deleteSession(key) {
-    state.sessions = state.sessions.filter(function (s) { return s.key !== key; });
+    var idx = -1;
+    for (var i = 0; i < state.sessions.length; i++) if (state.sessions[i].key === key) { idx = i; break; }
+    if (idx >= 0) {
+      var s = state.sessions[idx];
+      state.trash.unshift({ key: s.key, day: s.day, date: s.date, sets: s.sets || [] });
+      state.sessions.splice(idx, 1); // удаляем только одну запись (а не все с тем же ключом)
+    }
     state.expanded = null;
     state.confirmDelete = null;
     await store.del(key);
+    await saveTrash();
     pushSoon();
     render();
-    toast('Тренировка удалена');
+    toast('Тренировка перемещена в корзину');
+  }
+
+  async function restoreFromTrash(idx) {
+    var item = (state.trash || [])[idx];
+    if (!item) return;
+    var key = uniqueKey(item.key || ('k_' + item.date));
+    var rec = { day: item.day, date: item.date, sets: item.sets || [], key: key };
+    await store.set(key, JSON.stringify({ day: rec.day, date: rec.date, sets: rec.sets }));
+    state.sessions.push(rec);
+    state.sessions.sort(function (a, b) { return (b.date || 0) - (a.date || 0); });
+    state.trash.splice(idx, 1);
+    await saveTrash();
+    pushSoon();
+    render();
+    toast('Тренировка восстановлена из корзины');
+  }
+
+  async function purgeTrash(idx) {
+    if (!state.trash) return;
+    if (idx == null) { state.trash = []; toast('Корзина очищена'); }
+    else { state.trash.splice(idx, 1); toast('Удалено навсегда'); }
+    await saveTrash();
+    render();
   }
 
   // ------------------- Экспорт / импорт -------------------
@@ -918,8 +1020,14 @@
       } else {
         state.confirmDelete = dkey;
         render();
-        toast('Нажми 🗑 ещё раз, чтобы удалить тренировку');
+        toast('Нажми 🗑 ещё раз, чтобы удалить тренировку (она попадёт в корзину)');
       }
+    } else if (act === 'trash-restore') {
+      restoreFromTrash(parseInt(t.getAttribute('data-idx'), 10));
+    } else if (act === 'trash-purge') {
+      purgeTrash(parseInt(t.getAttribute('data-idx'), 10));
+    } else if (act === 'trash-clear') {
+      purgeTrash(null);
     } else if (act === 'toggle') {
       var key = t.getAttribute('data-key');
       state.expanded = (state.expanded === key) ? null : key;
