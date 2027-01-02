@@ -384,3 +384,43 @@ input:focus { border-color: var(--accent); }
 
 /* Корзина удалённых тренировок */
 .list-item.trashed .ex-name { color: var(--hint); }
+
+/* Корзина: визуально отдельный свёрнутый блок (не похож на историю) */
+.trash-zone { margin-top: 30px; border-top: 1px dashed var(--line); padding-top: 14px; }
+.trash-head {
+  display: block; width: 100%; text-align: left;
+  background: transparent;
+  border: 1px dashed var(--line);
+  color: var(--hint);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 13px; font-weight: 600; font-family: inherit; cursor: pointer;
+}
+.trash-body {
+  border: 1px dashed var(--line);
+  border-top: none;
+  border-radius: 0 0 10px 10px;
+  padding: 10px 12px;
+  background: rgba(255, 255, 255, 0.02);
+}
+.trash-note { font-size: 12px; color: var(--hint); margin-bottom: 6px; }
+.trash-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px dashed var(--line); }
+.trash-item:last-of-type { border-bottom: none; }
+.trash-name { font-size: 13px; color: var(--hint); font-weight: 600; text-decoration: line-through; }
+.trash-meta { font-size: 11px; color: var(--hint); }
+.trash-restore {
+  background: transparent; border: 1px solid var(--accent); color: var(--accent);
+  border-radius: 999px; padding: 5px 10px; font-size: 12px; font-weight: 600;
+  cursor: pointer; font-family: inherit; white-space: nowrap;
+}
+.trash-purge {
+  background: transparent; border: 1px solid var(--line); color: var(--hint);
+  border-radius: 999px; padding: 5px 9px; font-size: 12px; cursor: pointer; font-family: inherit;
+  white-space: nowrap;
+}
+.trash-purge.confirm { background: #b91c1c; border-color: #b91c1c; color: #fff; font-weight: 700; }
+.trash-clear {
+  background: transparent; border: 1px solid var(--line); color: var(--hint);
+  border-radius: 10px; padding: 8px 10px; font-size: 12px; cursor: pointer; font-family: inherit;
+}
+.trash-clear.confirm { background: #b91c1c; border-color: #b91c1c; color: #fff; font-weight: 700; }
