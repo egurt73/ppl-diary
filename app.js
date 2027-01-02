@@ -2,19 +2,21 @@
 (function () {
   'use strict';
 
-  // warmup: число подводящих подходов (2 — тяжёлые/базовые, 1 — лёгкие/изоляция, 0 — не нужны)
+  // Программа v3: два чередующихся цикла A и B (PUSH → PULL → LEGS).
+  // warmup — число подводящих (2 — тяжёлые/базовые, 1 — изоляция, 0 — не нужны)
+  // perDumbbell — вес 1-й гантели, в тоннаже ×2; perSide — подход на каждую сторону (тоннаж ×2)
   var PROGRAM = {
-    PUSH: [
+    PUSH_A: [
       { name: 'Жим в тренажёре', sets: 4, reps: '6–10', anchor: true, warmup: 2 },
       { name: 'Жим гантелей наклонная 30°', sets: 3, reps: '8–10', anchor: true, warmup: 2, perDumbbell: true },
       { name: 'Pec-Deck / кроссовер', sets: 3, reps: '12–15', warmup: 1 },
       { name: 'Жим гантелей сидя с упором спины (80–85°)', sets: 3, reps: '8–10', anchor: true, warmup: 2, perDumbbell: true },
       { name: 'Махи гантелями в стороны', sets: 3, reps: '12–15', warmup: 1, perDumbbell: true },
       { name: 'Разгибания на трицепс канатом', sets: 3, reps: '10–12', warmup: 1 },
-      { name: 'Французский жим лёжа (EZ/гантели)', sets: 3, reps: '8–10', warmup: 1 },
+      { name: 'Французский жим в кроссовере на диагональной скамье', sets: 3, reps: '10–12', warmup: 1 },
       { name: 'Скручивания на пресс', sets: 3, reps: '15–20', noWeight: true, warmup: 0 }
     ],
-    PULL: [
+    PULL_A: [
       { name: 'Тяга верхнего блока прямыми руками — АКТИВАЦИЯ', sets: 2, reps: '12–15 (RIR 4)', defaultRir: 4, warmup: 0 },
       { name: 'Тяга верхнего блока нейтральным хватом', sets: 4, reps: '8–10', anchor: true, warmup: 2 },
       { name: 'Тяга в тренажёре с упором грудью', sets: 4, reps: '8–10', anchor: true, warmup: 2 },
@@ -25,16 +27,51 @@
       { name: 'Молотки', sets: 3, reps: '10–12', warmup: 1, perDumbbell: true },
       { name: 'Скручивания на пресс', sets: 2, reps: '15–20', noWeight: true, warmup: 0 }
     ],
-    LEGS: [
+    LEGS_A: [
       { name: 'Жим ногами', sets: 4, reps: '8–10', anchor: true, warmup: 2 },
       { name: 'Приседания в «Колодце» (приседания с поясом)', sets: 3, reps: '8–12', warmup: 2 },
       { name: 'Разгибания ног сидя', sets: 3, reps: '12–15', anchor: true, warmup: 1 },
       { name: 'Сгибания ног лёжа/сидя', sets: 4, reps: '10–12', anchor: true, warmup: 1 },
-      { name: 'Румынская тяга с гантелями', sets: 3, reps: '10–12', anchor: true, warmup: 2, perDumbbell: true },
+      { name: 'Румынская тяга со штангой', sets: 3, reps: '8–12', anchor: true, warmup: 2 },
       { name: 'Разведение + сведение ног (суперсет)', sets: 3, reps: '15+15', warmup: 1 },
-      { name: 'Подъёмы на носки стоя/сидя', sets: 4, reps: '15–20', warmup: 1 }
+      { name: 'Подъёмы на носки стоя', sets: 4, reps: '15–20', warmup: 1 }
+    ],
+    PUSH_B: [
+      { name: 'Жим гантелей на горизонтальной скамье', sets: 4, reps: '8–10', anchor: true, warmup: 2, perDumbbell: true },
+      { name: 'Жим на наклонной скамье в Смите (30°)', sets: 3, reps: '8–10', anchor: true, warmup: 2 },
+      { name: 'Кроссовер к бёдрам (верхние блоки) / нижнее сведение', sets: 3, reps: '12–15', warmup: 1 },
+      { name: 'Жим в тренажёре на плечи (с упором спины)', sets: 3, reps: '8–10', anchor: true, warmup: 2 },
+      { name: 'Махи в сторону на блоке (одной рукой)', sets: 3, reps: '12–15', warmup: 1, perSide: true, sideNote: 'на каждую руку' },
+      { name: 'Разгибания на трицепс одной рукой с верхнего блока', sets: 3, reps: '10–12', warmup: 1, perSide: true, sideNote: 'на каждую руку' },
+      { name: 'Разгибания над головой с канатом', sets: 3, reps: '10–12', warmup: 1 },
+      { name: 'Скручивания на пресс', sets: 3, reps: '15–20', noWeight: true, warmup: 0 }
+    ],
+    PULL_B: [
+      { name: 'Тяга верхнего блока прямыми руками — АКТИВАЦИЯ', sets: 2, reps: '12–15 (RIR 4)', defaultRir: 4, warmup: 0 },
+      { name: 'Тяга верхнего блока широким хватом к груди', sets: 4, reps: '8–10', anchor: true, warmup: 2 },
+      { name: 'Тяга нижнего блока к животу (горизонтальная)', sets: 4, reps: '8–10', anchor: true, warmup: 2 },
+      { name: 'Тяга гантели одной рукой с упором о скамью', sets: 3, reps: '10–12', anchor: true, warmup: 2 },
+      { name: 'Тяга верхнего блока прямыми руками — ДОБИВКА', sets: 2, reps: '12–15', warmup: 1 },
+      { name: 'Разведение гантелей в стороны лёжа лицом вниз на скамье', sets: 3, reps: '12–20', warmup: 1, perDumbbell: true },
+      { name: 'Подъём гантелей на бицепс сидя (с супинацией)', sets: 3, reps: '8–10', anchor: true, warmup: 1, perDumbbell: true },
+      { name: 'Молотки', sets: 3, reps: '10–12', warmup: 1, perDumbbell: true },
+      { name: 'Скручивания на пресс', sets: 2, reps: '15–20', noWeight: true, warmup: 0 }
+    ],
+    LEGS_B: [
+      { name: 'Присед в Смите с прямой спиной', sets: 4, reps: '8–10', anchor: true, warmup: 2 },
+      { name: 'Жим ногами одной ногой', sets: 3, reps: '10–12', warmup: 1, perSide: true, sideNote: 'на каждую ногу' },
+      { name: 'Румынская тяга со штангой', sets: 3, reps: '8–12', anchor: true, warmup: 2 },
+      { name: 'Разгибания ног сидя', sets: 3, reps: '12–15', anchor: true, warmup: 1 },
+      { name: 'Сгибания ног лёжа', sets: 4, reps: '10–12', anchor: true, warmup: 1 },
+      { name: 'Разведение + сведение ног (суперсет)', sets: 3, reps: '15+15', warmup: 1 },
+      { name: 'Подъёмы на носки сидя', sets: 4, reps: '15–20', warmup: 1 }
     ]
   };
+
+  // Порядок чередования цикла: PUSH_A → PULL_A → LEGS_A → PUSH_B → PULL_B → LEGS_B → …
+  var DAY_KEYS = ['PUSH_A', 'PULL_A', 'LEGS_A', 'PUSH_B', 'PULL_B', 'LEGS_B'];
+  function progKey(day, variant) { return day + '_' + ((variant === 'B') ? 'B' : 'A'); }
+  function progOf(day, variant) { return PROGRAM[progKey(day, variant)] || []; }
 
   var tg = (window.Telegram && window.Telegram.WebApp) ? window.Telegram.WebApp : null;
   var HAS_CLOUD = false;
@@ -144,7 +181,7 @@
         initData: tg.initData,
         data: {
           sessions: state.sessions.map(function (s) {
-            return { key: s.key, day: s.day, date: s.date, sets: s.sets || [] };
+            return { key: s.key, day: s.day, variant: (s.variant === 'B' ? 'B' : 'A'), date: s.date, sets: s.sets || [] };
           }),
           active: state.active || null
         }
@@ -190,6 +227,7 @@
     confirmDelete: null,
     exportOpen: false,
     viewEx: null,
+    selVariant: null,
     trash: [],
     trashOpen: false,
     confirmPurge: null
@@ -219,7 +257,7 @@
     clearTimeout(toast._t);
     toast._t = setTimeout(function () { el.classList.remove('show'); }, 2200);
   }
-  function exMult(ex) { return (ex && ex.perDumbbell) ? 2 : 1; }
+  function exMult(ex) { return (ex && (ex.perDumbbell || ex.perSide)) ? 2 : 1; }
   function factorByName(name) {
     for (var d in PROGRAM) {
       var list = PROGRAM[d] || [];
@@ -303,7 +341,7 @@
     return active.sets.filter(function (s) { return s.ex === exIdx; }).length;
   }
   function currentEx(active) {
-    var list = PROGRAM[active.day];
+    var list = progOf(active.day, active.variant);
     if (!list) return -1;
     for (var i = 0; i < list.length; i++) {
       if (active.skipped.indexOf(i) >= 0) continue;
@@ -312,7 +350,7 @@
     return -1;
   }
   function totalSetsForActive(active) {
-    var list = PROGRAM[active.day] || [];
+    var list = progOf(active.day, active.variant);
     var total = 0;
     list.forEach(function (e, i) {
       if (active.skipped.indexOf(i) < 0) total += e.sets;
@@ -326,7 +364,7 @@
         if (a.sets[i].ex === exIdx && a.sets[i].w > 0) return a.sets[i].w;
       }
     }
-    var name = PROGRAM[a.day][exIdx].name;
+    var name = progOf(a.day, a.variant)[exIdx].name;
     for (var s = 0; s < state.sessions.length; s++) {
       var sets = state.sessions[s].sets || [];
       for (var j = sets.length - 1; j >= 0; j--) {
@@ -351,9 +389,11 @@
     return fmtNum(s.w) + ' × ' + s.r + ' · RIR ' + s.rir;
   }
 
-  async function startWorkout(day) {
-    if (!PROGRAM[day]) return;
-    state.active = { day: day, startedAt: Date.now(), sets: [], skipped: [] };
+  async function startWorkout(day, variant) {
+    var v = (variant === 'B') ? 'B' : 'A';
+    if (!PROGRAM[progKey(day, v)]) return;
+    state.active = { day: day, variant: v, startedAt: Date.now(), sets: [], skipped: [] };
+    state.selVariant = null;
     state.editing = null;
     state.viewEx = null;
     lastExShown = null;
@@ -371,7 +411,7 @@
     var editing = (state.editing != null && a.sets[state.editing]) ? state.editing : null;
     var exIdx = editing != null ? a.sets[editing].ex : currentEx(a);
     if (exIdx < 0) { toast('Все упражнения выполнены'); return; }
-    var ex = PROGRAM[a.day][exIdx];
+    var ex = progOf(a.day, a.variant)[exIdx];
     var noW = !!ex.noWeight;
 
     var rEl = $('in-r');
@@ -437,7 +477,8 @@
     if (!a) return;
     finishBusy = true;
     try {
-      var list = PROGRAM[a.day] || [];
+      var v = (a.variant === 'B') ? 'B' : 'A';
+      var list = progOf(a.day, v);
       var sets = a.sets.map(function (s) {
         var exo = list[s.ex];
         return {
@@ -447,12 +488,13 @@
         };
       });
       var ts = a.startedAt || Date.now();
-      var rec = { day: a.day, date: ts, sets: sets };
+      var rec = { day: a.day, variant: v, date: ts, sets: sets };
       var key = uniqueKey(sessionKey(ts)); // уникальный ключ — не перезаписывает/не дублирует чужую запись
       var savedOk = await store.set(key, JSON.stringify(rec));
       rec.key = key;
       state.sessions.unshift(rec);
       state.active = null;
+      state.selVariant = null;
       state.editing = null;
       state.viewEx = null;
       lastExShown = null;
@@ -474,6 +516,7 @@
         var a = JSON.parse(actRaw);
         if (a && a.day && Array.isArray(a.sets)) {
           if (!Array.isArray(a.skipped)) a.skipped = [];
+          if (a.variant !== 'B') a.variant = 'A';
           state.active = a;
         }
       } catch (e) { state.active = null; }
@@ -486,7 +529,10 @@
       try {
         var s = JSON.parse(v);
         s.key = keys[i];
-        if (s && s.day && Array.isArray(s.sets)) list.push(s);
+        if (s && s.day && Array.isArray(s.sets)) {
+          if (s.variant !== 'B') s.variant = 'A'; // старые записи (до v3) — это цикл A
+          list.push(s);
+        }
       } catch (e) {}
     }
     state.sessions = list;
@@ -532,26 +578,38 @@
   var CYCLE = ['PUSH', 'PULL', 'LEGS'];
   var lastExShown = null; // для анимации при смене упражнения
   var lastRenderEx = null; // упражнение, карточка которого сейчас отрисована (для live-пересчёта разминки)
-  function nextDay() {
-    if (!state.sessions.length) return 'PUSH';
+
+  // Следующая тренировка по циклу A/B: PUSH_A → PULL_A → LEGS_A → PUSH_B → PULL_B → LEGS_B → …
+  function nextWorkout() {
+    if (!state.sessions.length) return { day: 'PUSH', variant: 'A' };
     var last = state.sessions.slice().sort(function (a, b) { return (b.date || 0) - (a.date || 0); })[0];
-    var i = CYCLE.indexOf(last.day);
-    if (i < 0) return 'PUSH';
-    return CYCLE[(i + 1) % CYCLE.length];
+    var v = (last.variant === 'B') ? 'B' : 'A';
+    var key = progKey(last.day, v);
+    var i = DAY_KEYS.indexOf(key);
+    if (i < 0) return { day: 'PUSH', variant: 'A' };
+    var nk = DAY_KEYS[(i + 1) % DAY_KEYS.length];
+    return { day: nk.slice(0, nk.indexOf('_')), variant: nk.slice(nk.indexOf('_') + 1) };
   }
 
   function renderWorkout() {
     if (!state.active) {
-      var nxt = nextDay();
-      var html = '<div class="section-title">Выбери день · цикл ' + CYCLE.join(' → ') + '</div>';
+      var nw = nextWorkout();
+      var selV = state.selVariant || nw.variant; // какой цикл показать в списке (по умолчанию — следующий по плану)
+      var html = '<div class="section-title">Выбери день · цикл ' + CYCLE.join(' → ') + '</div>' +
+        '<div class="seg-toggle">' +
+        '<button class="seg-btn' + (selV === 'A' ? ' sel' : '') + '" data-action="set-variant" data-variant="A">Цикл A</button>' +
+        '<button class="seg-btn' + (selV === 'B' ? ' sel' : '') + '" data-action="set-variant" data-variant="B">Цикл B</button>' +
+        '</div>' +
+        '<div class="muted" style="margin:0 4px 10px">Следующая по циклу: <b>' + nw.day + ' · цикл ' + nw.variant + '</b>' +
+        (selV !== nw.variant ? ' — переключи цикл' : '') + '</div>';
       ['PUSH', 'PULL', 'LEGS'].forEach(function (day) {
-        var list = PROGRAM[day];
-        var sets = list.reduce(function (a, e) { return a + e.sets; }, 0);
-        var isNext = day === nxt;
+        var list = progOf(day, selV);
+        var sets = list.reduce(function (acc, e) { return acc + e.sets; }, 0);
+        var isNext = (day === nw.day && selV === nw.variant);
         html += '<div class="card day-card' + (isNext ? ' next' : '') + '" data-day-card="' + day + '">' +
           '<div><div class="ex-name">' + day + (isNext ? ' <span class="next-badge">следующая</span>' : '') + '</div>' +
           '<div class="muted">' + list.length + ' упражнений · ' + sets + ' подходов</div></div>' +
-          '<button class="btn" data-action="start" data-day="' + day + '">Начать</button>' +
+          '<button class="btn" data-action="start" data-day="' + day + '" data-variant="' + selV + '">Начать</button>' +
           '</div>';
       });
       // История тренировок — на первой вкладке, под списком дней
@@ -560,7 +618,8 @@
     }
 
     var a = state.active;
-    var list = PROGRAM[a.day] || [];
+    var av = (a.variant === 'B') ? 'B' : 'A';
+    var list = progOf(a.day, av);
     var total = totalSetsForActive(a);
     var done = a.sets.length;
     var exIdx = currentEx(a);
@@ -587,7 +646,7 @@
     tl += '</div>';
 
     var html = '<div class="card">' +
-      '<div class="ex-head"><span class="ex-name">' + a.day + ' · тренировка</span>' +
+      '<div class="ex-head"><span class="ex-name">' + a.day + ' · цикл ' + av + '</span>' +
       '<span class="ex-meta">' + dateTime(a.startedAt || Date.now()) + '</span></div>' +
       tl +
       '<div class="muted">Подходов выполнено: ' + done + ' из ' + total +
@@ -613,7 +672,7 @@
     var prevW = editSet ? editSet.w : lastWeightFor(showIdx);
     var prevR = editSet ? editSet.r : '';
     rirSel = editSet ? editSet.rir : defaultRirFor(ex);
-    var hint = weightHint(a.day, showIdx);
+    var hint = weightHint(progKey(a.day, av), showIdx);
 
     var exColor = palette[showIdx % palette.length];
     var exEnter = (lastExShown !== showIdx);
@@ -621,7 +680,7 @@
     html += '<div class="card ex-card' + (exEnter ? ' ex-enter' : '') + '" id="ex-card" style="--ex-color:' + exColor + '">' +
       '<div class="ex-head"><span class="ex-name" style="color:' + exColor + '">' + esc(ex.name) + '</span>' +
       '<span class="ex-col">' + (showIdx + 1) + '/' + list.length + '</span></div>' +
-      '<div class="muted">Цель: ' + ex.sets + '×' + esc(ex.reps) + (noW ? ' · без веса' : '') + (ex.perDumbbell ? ' · вес 1-й гантели (в тоннаже ×2)' : '') + '</div>' +
+      '<div class="muted">Цель: ' + ex.sets + '×' + esc(ex.reps) + (noW ? ' · без веса' : '') + (ex.perDumbbell ? ' · вес 1-й гантели (в тоннаже ×2)' : '') + (ex.sideNote ? ' · ' + esc(ex.sideNote) + ' (в тоннаже ×2)' : '') + '</div>' +
       '<div class="dots">';
     for (var i = 0; i < ex.sets; i++) {
       html += '<span class="dot' + (i < exSets.length ? ' done' : '') + '"></span>';
@@ -706,7 +765,7 @@
       var confirmDel = state.confirmDelete === s.key;
       html += '<div class="list-item" data-action="toggle" data-key="' + esc(s.key) + '">' +
         '<div><div class="ex-name">' + s.day + '</div>' +
-        '<div class="muted">' + dateTime(s.date) + ' · ' + t.n + ' подходов · ' + Math.round(t.tonnage) + ' кг</div></div>' +
+        '<div class="muted">' + dateTime(s.date) + ' · цикл ' + (s.variant === 'B' ? 'B' : 'A') + ' · ' + t.n + ' подходов · ' + Math.round(t.tonnage) + ' кг</div></div>' +
         '<div class="hist-right"><span class="muted">' + (open ? '▲' : '▼') + '</span>' +
         '<button class="del-btn' + (confirmDel ? ' confirm' : '') + '" data-action="delete-session" data-key="' + esc(s.key) + '">' +
         (confirmDel ? '🗑 Точно?' : '🗑') + '</button></div></div>';
@@ -746,7 +805,7 @@
       var tt = totals(tr.sets || []);
       var confirmP = state.confirmPurge === i;
       html += '<div class="trash-item">' +
-        '<div><div class="trash-name">' + tr.day + ' · ' + dateTime(tr.date) + '</div>' +
+        '<div><div class="trash-name">' + tr.day + ' · цикл ' + (tr.variant === 'B' ? 'B' : 'A') + ' · ' + dateTime(tr.date) + '</div>' +
         '<div class="trash-meta">' + tt.n + ' подходов · ' + Math.round(tt.tonnage) + ' кг</div></div>' +
         '<div class="hist-right">' +
         '<button class="trash-restore" data-action="trash-restore" data-idx="' + i + '">↩ Восстановить</button>' +
@@ -775,14 +834,18 @@
       return '<div class="card"><h2>Сводка</h2><div class="muted">Пока нет записанных тренировок.</div></div>';
     }
     html += '<div class="section-title">Якорные упражнения (★) — лучший вес и прибавка</div><div class="card">';
-    ['PUSH', 'PULL', 'LEGS'].forEach(function (day) {
-      PROGRAM[day].forEach(function (e, idx) {
-        if (!e.anchor) return;
+    var seenAnchor = {};
+    DAY_KEYS.forEach(function (key) {
+      (PROGRAM[key] || []).forEach(function (e, idx) {
+        if (!e.anchor || seenAnchor[e.name]) return;
+        seenAnchor[e.name] = true;
         var s = stat[e.name];
         if (!s) return;
         var delta = s.best - s.first;
-        var hint = weightHint(day, idx);
+        var hint = weightHint(key, idx);
+        var dayLabel = key.replace('_', '-');
         html += '<div class="stat-row"><span class="name"><span class="anchor-star">★</span>' + esc(e.name) +
+          ' <span class="muted" style="font-size:11px">' + dayLabel + '</span>' +
           (hint ? ' <span class="hint-badge">пора ↑ ' + fmtNum(hint.next) + ' кг</span>' : '') + '</span>' +
           '<span class="num">' + fmtNum(s.best) + ' кг</span>' +
           '<span class="delta' + (delta > 0 ? '' : ' none') + '">' + (delta > 0 ? '+' + fmtNum(delta) : (delta < 0 ? fmtNum(delta) : '—')) + '</span></div>';
@@ -793,7 +856,7 @@
     html += '<div class="section-title">Остальные упражнения — лучший вес</div><div class="card">';
     var others = Object.keys(stat).filter(function (n) {
       var isAnchor = false;
-      ['PUSH', 'PULL', 'LEGS'].forEach(function (day) { PROGRAM[day].forEach(function (e) { if (e.name === n && e.anchor) isAnchor = true; }); });
+      DAY_KEYS.forEach(function (key) { (PROGRAM[key] || []).forEach(function (e) { if (e.name === n && e.anchor) isAnchor = true; }); });
       return !isAnchor;
     }).sort(function (a, b) { return a.localeCompare(b, 'ru'); });
     if (!others.length) html += '<div class="muted">Пока нет данных</div>';
@@ -840,7 +903,7 @@
     for (var i = 0; i < state.sessions.length; i++) if (state.sessions[i].key === key) { idx = i; break; }
     if (idx >= 0) {
       var s = state.sessions[idx];
-      state.trash.unshift({ key: s.key, day: s.day, date: s.date, sets: s.sets || [] });
+      state.trash.unshift({ key: s.key, day: s.day, variant: (s.variant === 'B' ? 'B' : 'A'), date: s.date, sets: s.sets || [] });
       state.sessions.splice(idx, 1); // удаляем только одну запись (а не все с тем же ключом)
     }
     state.expanded = null;
@@ -856,8 +919,8 @@
     var item = (state.trash || [])[idx];
     if (!item) return;
     var key = uniqueKey(item.key || ('k_' + item.date));
-    var rec = { day: item.day, date: item.date, sets: item.sets || [], key: key };
-    await store.set(key, JSON.stringify({ day: rec.day, date: rec.date, sets: rec.sets }));
+    var rec = { day: item.day, variant: (item.variant === 'B' ? 'B' : 'A'), date: item.date, sets: item.sets || [], key: key };
+    await store.set(key, JSON.stringify({ day: rec.day, variant: rec.variant, date: rec.date, sets: rec.sets }));
     state.sessions.push(rec);
     state.sessions.sort(function (a, b) { return (b.date || 0) - (a.date || 0); });
     state.trash.splice(idx, 1);
@@ -884,7 +947,7 @@
     var data = {
       v: 1,
       exportedAt: new Date().toISOString(),
-      sessions: state.sessions.map(function (s) { return { day: s.day, date: s.date, sets: s.sets }; }),
+      sessions: state.sessions.map(function (s) { return { day: s.day, variant: (s.variant === 'B' ? 'B' : 'A'), date: s.date, sets: s.sets }; }),
       active: state.active
     };
     return JSON.stringify(data);
@@ -957,7 +1020,7 @@
         var s = sessions[i];
         if (!s || !s.day || !Array.isArray(s.sets)) continue;
         var key = sessionKey(s.date || Date.now());
-        await store.set(key, JSON.stringify({ day: s.day, date: s.date || Date.now(), sets: s.sets }));
+        await store.set(key, JSON.stringify({ day: s.day, variant: (s.variant === 'B' ? 'B' : 'A'), date: s.date || Date.now(), sets: s.sets }));
       }
       if (data && data.active && data.active.day) {
         await store.set('active', JSON.stringify(data.active));
@@ -977,7 +1040,10 @@
     var act = t.getAttribute('data-action');
 
     if (act === 'start') {
-      startWorkout(t.getAttribute('data-day'));
+      startWorkout(t.getAttribute('data-day'), t.getAttribute('data-variant'));
+    } else if (act === 'set-variant') {
+      state.selVariant = t.getAttribute('data-variant') === 'B' ? 'B' : 'A';
+      render();
     } else if (act === 'rir') {
       rirSel = parseInt(t.getAttribute('data-rir'), 10) || 0;
       document.querySelectorAll('.rir-btn').forEach(function (b) {
