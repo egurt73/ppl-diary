@@ -381,3 +381,6 @@ input:focus { border-color: var(--accent); }
   font-family: inherit;
 }
 .fs-exit:active { filter: brightness(0.9); }
+
+/* Корзина удалённых тренировок */
+.list-item.trashed .ex-name { color: var(--hint); }
